@@ -1,4 +1,15 @@
 # ZDOTDIR for agent zsh: run the personal ~/.zshrc, then re-apply the agent
 # identity, which that file may have undone (SSH_AUTH_SOCK, PATH order).
 [[ -r $HOME/.zshrc ]] && source $HOME/.zshrc
+
+# Node from the nearest .nvmrc, set up here unless ~/.zshrc already did. fnm's
+# hook runs only on cd, so run it once for the starting folder. The rehash
+# stops zsh reusing the node it found before a switch, such as Homebrew's.
+if command -v fnm >/dev/null; then
+  (( $+functions[_fnm_autoload_hook] )) || eval "$(fnm env --use-on-cd --version-file-strategy=recursive --log-level=quiet --shell zsh)"
+  _fnm_rehash() { rehash }
+  add-zsh-hook chpwd _fnm_rehash
+  _fnm_autoload_hook
+fi
+
 source ${AGENT_IDENTITY_DIR:-$HOME/.agent-identity}/activate
