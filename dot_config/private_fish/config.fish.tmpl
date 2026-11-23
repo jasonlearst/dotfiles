@@ -33,6 +33,12 @@ if status is-interactive
             eval (dircolors -c ~/.dir_colors)
         end
     end
+    # Node from the nearest .nvmrc. fnm's hook runs only on cd, so run it once
+    # for the folder the shell starts in.
+    if command --query fnm
+        fnm env --use-on-cd --version-file-strategy=recursive --log-level=error --shell fish | source
+        _fnm_autoload_hook
+    end
     if command --query direnv
         direnv hook fish | source
     end
