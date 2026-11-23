@@ -6,7 +6,7 @@
 # hook runs only on cd, so run it once for the starting folder. The rehash
 # stops zsh reusing the node it found before a switch, such as Homebrew's.
 if command -v fnm >/dev/null; then
-  (( $+functions[_fnm_autoload_hook] )) || eval "$(fnm env --use-on-cd --version-file-strategy=recursive --log-level=quiet --shell zsh)"
+  (( $+functions[_fnm_autoload_hook] )) || eval "$(fnm env --use-on-cd --version-file-strategy=recursive --log-level=error --shell zsh)"
   _fnm_rehash() { rehash }
   add-zsh-hook chpwd _fnm_rehash
   _fnm_autoload_hook
