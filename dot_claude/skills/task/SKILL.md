@@ -12,7 +12,17 @@ Before step 1, read the `## Tasks` section of the repo's root `CLAUDE.md` (forge
 
 ## 1. Worktree
 
-The session must be in a worktree on this issue's branch: `git branch --show-current` matches `*/$ARGUMENTS-*`, and `git rev-parse --show-toplevel` isn't the primary checkout, the first path `git worktree list` prints. `/worktree` makes it at `.claude/worktrees/task-$ARGUMENTS`, or reuses one the branch already has elsewhere. Anywhere else, whether the primary checkout or another task's worktree, stop here: tell the user to run `/worktree $ARGUMENTS` in the project's main tab, then open a Claude tab on the worktree, which Workbench lists under the repo's project by its branch, and run `/task $ARGUMENTS` there. A session stays in the folder it started in, so that every tab in Workbench matches the folder it works on.
+The session must be in a worktree that isn't another task's. `/worktree` makes it at `.claude/worktrees/task-$ARGUMENTS`, or reuses one the branch already has elsewhere; Workbench's button makes it beside the repo, on a branch that may not carry the issue number. Stop here in any of these:
+
+- the primary checkout, the first path `git worktree list` prints
+- `.claude/worktrees/task-<m>`, where `<m>` isn't `$ARGUMENTS`
+- a branch named for another issue: `git branch --show-current` prints `<type>/<m>-...`, where `<m>` isn't `$ARGUMENTS`
+
+There, tell the user to run `/worktree $ARGUMENTS` in the project's main tab, then open a Claude tab on the worktree, which Workbench lists under the repo's project by its branch, and run `/task $ARGUMENTS` there. A session stays in the folder it started in, so that every tab in Workbench matches the folder it works on.
+
+Then run `bash ~/.claude/skills/worktree/worktree.sh prepare` in the worktree. It fetches origin, fast-forwards a branch with no commits of its own and nothing uncommitted, copies the `.worktreeinclude` files that are missing, and says what it did. Pass that on, including why it left a branch where it is. If it fails, stop and say so.
+
+When the branch doesn't match `*/$ARGUMENTS-*` and `prepare` reports commits of its own, a merged branch, uncommitted changes or a detached HEAD, ask the user whether this is the task's worktree before going on.
 
 ## 2. Brief
 
@@ -46,11 +56,16 @@ Done when every tier the task needs is green and every acceptance criterion has 
 
 The Tasks section's hand-off is a PR unless it says local. With a PR hand-off, running `/task` is the go-ahead to push this branch and open its PR. Merging, force-pushing and releases still wait for the user.
 
-With a local hand-off, commit, then report the branch, what changed, the verification, the follow-ups and the worktree's path. The branch stays unpushed until the user asks for the merge; skip the steps below.
+The worktree stays after the hand-off: the user may test it, and review fixes may follow. Say what removes it once the work is merged:
+
+- `/worktree clean`, for a worktree under `.claude/worktrees/`
+- Workbench, for one it made, after the PR merges
+- the user, from Workbench, for one it made in a repo whose hand-off is local: `/worktree clean` keeps it, and no PR merges. `bench remove <branch>` does it too, once the merge is pushed
+
+With a local hand-off, commit, then report the branch, what changed, the verification, the follow-ups, the worktree's path and what removes it. The branch stays unpushed until the user asks for the merge; skip the steps below.
 
 1. Commit with Conventional Commit subjects and the session's attribution trailers.
 2. `git push -u origin HEAD`.
 3. Open the PR against the base branch, or update the draft and mark it ready. Either way it ends up assigned to the owner with their review requested, which is how they hear about it. The body has: a summary, `Closes #$ARGUMENTS`, what changed per area, verification (commands and results, screens checked, screenshot paths), the owner tier (results, or not needed and why), and anything left for a follow-up issue.
 4. If the Tasks section says the repo runs CI, wait for it, and fix and push until it's green.
-5. Keep the worktree: the user may test it, and review fixes may follow. `/worktree clean` removes it once the PR is merged.
-6. Give the user the PR URL, the follow-ups, the worktree's path, and how to try the change from there. Work the issue raised but didn't ask for goes to `/file-issue`, not into this PR.
+5. Give the user the PR URL, the follow-ups, the worktree's path, what removes it, and how to try the change from there. Work the issue raised but didn't ask for goes to `/file-issue`, not into this PR.

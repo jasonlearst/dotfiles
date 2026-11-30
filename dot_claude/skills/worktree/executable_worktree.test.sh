@@ -169,6 +169,181 @@ expect "unavailable locked worktree kept" "task-18 .*keep: locked, directory una
 if [[ $(wc -l <<<"$output") -eq $(($(git worktree list | wc -l) + 1)) ]]; then echo "ok    list goes on past it"; else fail "list stopped early"; fi
 mv "$tmp/unmounted" "$unmounted"
 
+same() { if [[ $2 == "$3" ]]; then echo "ok    $1"; else fail "$1: expected '$3', got '$2'"; fi; }
+git_quiet() { git -c user.name=test -c user.email=test@example.com "$@" >/dev/null 2>&1; }
+
+# A second clone, so these cases can move origin's default branch without touching the first one's worktrees.
+git clone --quiet "$tmp/origin.git" "$tmp/other" 2>/dev/null
+advance_origin() { git_quiet -C "$tmp/other" pull --ff-only && git_quiet -C "$tmp/other" commit --allow-empty -m "$1" && git_quiet -C "$tmp/other" push origin HEAD:main; }
+outside() { git worktree add --quiet --no-track -b "$2" "$tmp/outside/$1" "${3:-origin/main}" && echo "$tmp/outside/$1"; }
+prepare() { (cd "$1" && "$script" prepare 2>&1); }
+git fetch --quiet origin
+
+fresh_wt="$(outside fresh feat/probe-30-reply-ready)"
+busy_wt="$(outside busy feat/31-case)"
+dirty_wt="$(outside dirty feat/32-case)"
+echo draft >"$dirty_wt/stray"
+commit_in "$busy_wt" work
+echo mine >"$fresh_wt/app.local"
+mkdir "$fresh_wt/secrets"
+busy_head="$(head_of "$busy_wt")" dirty_head="$(head_of "$dirty_wt")" fresh_start="$(head_of "$fresh_wt")"
+advance_origin "ahead of every worktree"
+new_base="$(git -C "$tmp/origin.git" rev-parse main)"
+
+output="$(prepare "$fresh_wt")"
+expect "prepare reports the fetch" "^Fetched origin$"
+expect "prepare reports the fast-forward" "^Fast-forwarded feat/probe-30-reply-ready to origin/main, 1 commit"
+same "a fresh branch behind origin is fast-forwarded" "$(head_of "$fresh_wt")" "$new_base"
+expect "prepare copies a missing included file" "^Copied secrets/api.env$"
+same "prepare copied its content" "$(cat "$fresh_wt/secrets/api.env" 2>/dev/null)" key
+same "prepare keeps a file that's already there" "$(cat "$fresh_wt/app.local")" mine
+same "prepare prints the path last" "$(tail -n 1 <<<"$output")" "$fresh_wt"
+same "prepare fast-forwarded from where the branch started" "$(git -C "$fresh_wt" rev-parse 'HEAD@{1}')" "$fresh_start"
+
+output="$(prepare "$busy_wt")"
+expect "a branch with its own commits is left alone" "^Left feat/31-case where it is: 1 commit(s) of its own"
+same "its head hasn't moved" "$(head_of "$busy_wt")" "$busy_head"
+expect "its missing files are still copied" "^Copied app.local$"
+
+output="$(prepare "$dirty_wt")"
+expect "a branch with uncommitted changes is left alone" "^Left feat/32-case where it is: uncommitted changes"
+same "its head hasn't moved either" "$(head_of "$dirty_wt")" "$dirty_head"
+same "its uncommitted file is untouched" "$(cat "$dirty_wt/stray")" draft
+
+new_wt="$("$script" new 33 chore/33-case 2>/dev/null)"
+new_before="$(head_of "$new_wt") $(git -C "$new_wt" status --porcelain --ignored) $(ls -AlR "$new_wt" | cksum)"
+output="$(prepare "$new_wt")"
+expect "prepare finds new's worktree level with the base" "^chore/33-case is level with origin/main$"
+same "prepare changes nothing on a worktree new made" "$(head_of "$new_wt") $(git -C "$new_wt" status --porcelain --ignored) $(ls -AlR "$new_wt" | cksum)" "$new_before"
+if grep -q '^Copied' <<<"$output"; then fail "prepare copied into a worktree new made"; else echo "ok    prepare copies nothing new already copied"; fi
+
+if output="$("$script" prepare 2>&1)"; then fail "prepare ran in the primary checkout"; else expect "prepare refuses the primary checkout" "primary checkout"; fi
+
+detached_wt="$tmp/outside/detached"
+git worktree add --quiet --detach "$detached_wt" origin/main
+output="$(prepare "$detached_wt")"
+expect "prepare says why a detached HEAD isn't moved" "Not fast-forwarded: detached HEAD"
+
+clash_wt="$(outside clash feat/37-case)"
+clash_head="$(head_of "$clash_wt")"
+echo mine >"$clash_wt/clash.local"
+git_quiet -C "$tmp/other" pull --ff-only
+echo theirs >"$tmp/other/clash.local"
+git_quiet -C "$tmp/other" add -f clash.local
+advance_origin "track a file the worktree has ignored"
+output="$(prepare "$clash_wt")"
+expect "a fast-forward that would overwrite an ignored file is refused" "^Left feat/37-case where it is: git couldn't fast-forward"
+same "the ignored file is kept" "$(cat "$clash_wt/clash.local")" mine
+same "the branch isn't moved" "$(head_of "$clash_wt")" "$clash_head"
+
+git fetch --quiet origin
+merged_wt="$(outside merged feat/35-case "$new_base")"
+commit_in "$merged_wt" "merged on origin"
+git_quiet -C "$merged_wt" push origin HEAD
+git_quiet -C "$tmp/other" fetch origin
+git_quiet -C "$tmp/other" merge --no-ff -m "Merge feat/35-case" origin/feat/35-case
+git_quiet -C "$tmp/other" push origin HEAD:main
+advance_origin "after the merge"
+merged_head="$(head_of "$merged_wt")"
+output="$(prepare "$merged_wt")"
+expect "a branch already merged into the base is left alone" "^Left feat/35-case where it is: already merged into main"
+same "so clean still recognises its head" "$(head_of "$merged_wt")" "$merged_head"
+
+if output="$(cd "$new_wt" && "$script" prepare extra 2>&1)"; then fail "prepare accepted an argument"; else expect "prepare takes no arguments" "usage: prepare"; fi
+
+# The local main is ahead of origin by the --no-ff merge of chore/14-case made above.
+local_main_wt="$(outside from-local feat/36-case main)"
+local_main_head="$(head_of "$local_main_wt")"
+output="$(prepare "$local_main_wt")"
+expect "a branch from a local main ahead of origin is left alone" "^Left feat/36-case where it is: it starts from local main, [0-9]* commit(s) ahead of origin/main"
+same "and stays on local main" "$(head_of "$local_main_wt")" "$local_main_head"
+
+# The probe's layout: each rule of .worktreeinclude against new and prepare.
+cp .worktreeinclude "$tmp/worktreeinclude.before"
+cat >>.git/info/exclude <<'RULES'
+.env
+*.key
+local.properties
+link.env
+node_modules/
+vendor/
+cache/
+RULES
+cat >.worktreeinclude <<'RULES'
+# comment
+.env
+**/local.properties
+/top.local
+*.key
+!admin/x.key
+link.env
+cache/
+vendor/keep/*.txt
+RULES
+mkdir -p admin android/app src/cache/deep cache sub/cache node_modules/pkg vendor/keep
+printf root >.env
+printf admin >admin/.env
+printf a >android/local.properties
+printf b >android/app/local.properties
+printf t >top.local
+printf n >admin/top.local
+printf k >admin/y.key
+printf x >admin/x.key
+printf c >cache/one
+printf d >src/cache/deep/two
+printf s >sub/cache/three
+printf p >node_modules/pkg/.env
+printf w >vendor/keep/listed.txt
+printf z >vendor/keep/skip.md
+printf 'spaced' >'admin/has space.key'
+printf f >tracked.key
+git add -f tracked.key
+git_quiet commit -m "a tracked file that matches"
+printf changed >tracked.key
+ln -s .env link.env
+
+check_matching() {
+  local wt="$1" by="$2" file
+  for file in .env admin/.env android/local.properties android/app/local.properties top.local admin/y.key "admin/has space.key" \
+    cache/one src/cache/deep/two sub/cache/three vendor/keep/listed.txt; do
+    if [[ -f $wt/$file && ! -L $wt/$file ]]; then echo "ok    $by copies $file"; else fail "$by didn't copy $file"; fi
+  done
+  for file in admin/top.local admin/x.key link.env node_modules/pkg/.env vendor/keep/skip.md; do
+    if [[ -e $wt/$file || -L $wt/$file ]]; then fail "$by copied $file"; else echo "ok    $by leaves out $file"; fi
+  done
+  if [[ ! -e $wt/tracked.key ]]; then echo "ok    $by never copies a tracked file"; else fail "$by copied a tracked file"; fi
+}
+
+match_new="$("$script" new 40 chore/40-case 2>/dev/null)"
+check_matching "$match_new" new
+match_prepared="$(outside match feat/41-case)"
+prepare "$match_prepared" >/dev/null
+check_matching "$match_prepared" prepare
+
+printf kept >"$match_prepared/admin/.env"
+output="$(prepare "$match_prepared")"
+same "a file already in the worktree is kept" "$(cat "$match_prepared/admin/.env")" kept
+if grep -q "Copied" <<<"$output"; then fail "a second prepare copied again: $output"; else echo "ok    a second prepare copies nothing"; fi
+
+link_wt="$(outside link feat/42-case)"
+mkdir "$tmp/elsewhere-dir"
+ln -s "$tmp/elsewhere-dir" "$link_wt/admin"
+output="$(prepare "$link_wt")"
+expect "a file behind a symlink in the worktree is skipped" "^Skipped admin/.env: it's behind a symlink"
+if [[ -z $(ls -A "$tmp/elsewhere-dir") ]]; then echo "ok    nothing is written outside the worktree"; else fail "a copy landed outside the worktree"; fi
+
+printf '/top.local\r\n' >.worktreeinclude
+crlf_wt="$(outside crlf feat/43-case)"
+output="$(prepare "$crlf_wt")"
+expect "a CRLF .worktreeinclude works" "^Copied top.local$"
+
+rm .worktreeinclude
+bare_wt="$(outside bare feat/44-case)"
+output="$(prepare "$bare_wt")"
+if grep -q "Copied" <<<"$output"; then fail "copied without a .worktreeinclude"; else echo "ok    no .worktreeinclude, nothing copied"; fi
+
+mv "$tmp/worktreeinclude.before" .worktreeinclude
+
 for bad in "clean --keep" "clean --nope" "clean --keep $tmp/nope" "new" "new a/b x"; do
   if "$script" $bad 2>/dev/null; then fail "'$bad' was accepted"; else echo "ok    '$bad' rejected"; fi
 done
