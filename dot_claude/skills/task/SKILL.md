@@ -20,13 +20,13 @@ The session must be in a worktree that isn't another task's. `/worktree` makes i
 
 There, tell the user to run `/worktree $ARGUMENTS` in the project's main tab, then open a Claude tab on the worktree, which Workbench lists under the repo's project by its branch, and run `/task $ARGUMENTS` there. A session stays in the folder it started in, so that every tab in Workbench matches the folder it works on.
 
-Then run `bash ~/.claude/skills/worktree/worktree.sh prepare` in the worktree. It fetches origin, fast-forwards a branch with no commits of its own and nothing uncommitted, copies the `.worktreeinclude` files that are missing, and says what it did. Pass that on, including why it left a branch where it is. If it fails, stop and say so.
+Then run `bash ~/.claude/skills/worktree/worktree.sh prepare` in the worktree, with `WORKTREE_BASE=origin/<base>` in front when the Tasks section names a Base. It fetches origin, fast-forwards a branch with no commits of its own and nothing uncommitted, copies the `.worktreeinclude` files that are missing, and says what it did. Pass that on, including why it left a branch where it is. If it fails, stop and say so.
 
 When the branch doesn't match `*/$ARGUMENTS-*` and `prepare` reports commits of its own, a merged branch, uncommitted changes or a detached HEAD, ask the user whether this is the task's worktree before going on.
 
 ## 2. Brief
 
-Read the issue with its comments, and look for a PR from this branch. If there's one, you're resuming: read it too. A draft whose body has `## <tier> pending` resumes at that tier in step 4.
+Read the issue with its comments, and look for a PR from this branch. If there's one, you're resuming: read it too. A draft whose body has `## <tier> pending` resumes at that tier in step 4. With a local hand-off, so does an issue comment headed `## <tier> pending` that no later `## <tier>` comment answers.
 
 Restate the goal and acceptance criteria in a few lines. If the issue has open questions that change what you build, ask them before writing code, then post the questions and answers as a comment on the issue so the brief stays whole. If its cause is graded suspected, confirming it comes first.
 
@@ -44,11 +44,11 @@ Run the Tasks section's check tiers in order. A tier starts only when the one be
 
 Run the owner tier only when step 2 said so. If the Tasks section names a runbook, follow it. Otherwise:
 
-1. Commit, push, and open a draft PR, assigned to the owner with their review requested, whose body lists the checks under `## <tier> pending`, before asking the owner anything: an unanswered question then loses nothing. With a local hand-off, commit and write the checks to `<tier>-pending.md` in the scratchpad instead.
+1. Commit, push, and open a draft PR, assigned to the owner with their review requested, whose body lists the checks under `## <tier> pending`, before asking the owner anything: an unanswered question then loses nothing. With a local hand-off, commit and post the checks as a comment on the issue, headed `## <tier> pending`, instead: the issue outlives the session.
 2. Send a `PushNotification` if the session has that tool, then ask one blocking `AskUserQuestion` with the whole setup: which device, what to connect or unlock, how many checks, how long, and which installed build gets replaced.
 3. Give the checks one at a time, waiting for each result.
 4. On a failure, fix it, re-run the tiers below that the fix touches, push, and repeat only the affected checks.
-5. Replace `## <tier> pending` with `## <tier>` and the results.
+5. Replace `## <tier> pending` with `## <tier>` and the results. With a local hand-off, post them as a new comment headed `## <tier>`.
 
 Done when every tier the task needs is green and every acceptance criterion has been observed, not assumed.
 
@@ -60,9 +60,9 @@ The worktree stays after the hand-off: the user may test it, and review fixes ma
 
 - `/worktree clean`, for a worktree under `.claude/worktrees/`
 - Workbench, for one it made, after the PR merges
-- the user, from Workbench, for one it made in a repo whose hand-off is local: `/worktree clean` keeps it, and no PR merges. `bench remove <branch>` does it too, once the merge is pushed
+- `/worktree clean` again, for one Workbench made in a repo whose hand-off is local: it asks Workbench to remove it, which works once the merge is pushed
 
-With a local hand-off, commit, then report the branch, what changed, the verification, the follow-ups, the worktree's path and what removes it. The branch stays unpushed until the user asks for the merge; skip the steps below.
+With a local hand-off, commit, then report the branch, what changed, the verification, the follow-ups, the worktree's path and what removes it. No PR will carry the issue, so the last commit's message does: end it with `Closes #$ARGUMENTS` when every criterion is observed, and the push after the merge closes the issue. End it with `Refs #$ARGUMENTS` while an owner check is pending, and the issue stays open with the `## <tier> pending` comment on it. The branch stays unpushed until the user asks for the merge; skip the steps below.
 
 1. Commit with Conventional Commit subjects and the session's attribution trailers.
 2. `git push -u origin HEAD`.

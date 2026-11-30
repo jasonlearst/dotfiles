@@ -10,13 +10,13 @@ If the repo's `CLAUDE.md` says how its worktrees are made (its own script, a map
 
 Workbench finds a new worktree on its own and lists it under the repo's project, labelled with its branch. Adding it to Workbench by hand before then makes it a top-level project named after its folder, such as `task-<issue>`, which doesn't say which repo it belongs to.
 
-Read the `## Tasks` section of the repo's root `CLAUDE.md` first. On Gitea, put its tea login in front of every script call as `TEA_LOGIN=<login>`, and use `~/.claude/skills/task/forges.md` for forge commands. With no Tasks section, stop and offer to draft one as `~/.claude/skills/task/tasks-section.md` describes.
+Read the `## Tasks` section of the repo's root `CLAUDE.md` first. On Gitea, put its tea login in front of every script call as `TEA_LOGIN=<login>`, and use `~/.claude/skills/task/forges.md` for forge commands. When the section names a Base, put `WORKTREE_BASE=origin/<base>` in front of every script call as well, with `<base>` as `forges.md` defines it: `new` branches from it, and `list`, `clean` and `prepare` judge merges by it. With no Tasks section, stop and offer to draft one as `~/.claude/skills/task/tasks-section.md` describes.
 
 ## `/worktree <issue>`
 
 1. Read the issue's title, state and labels. If it's closed, ask before going on.
 2. Name the branch as the Branching section of `~/.claude/CLAUDE.md` says: `<type>/<issue>-<descriptive-summary>`, with the type picked from the issue's label.
-3. Run `bash ~/.claude/skills/worktree/worktree.sh new <issue> <branch>`. It fetches origin, then reuses the issue's worktree wherever it is, or a branch that already exists for the issue, before making a new branch from origin's default branch at `.claude/worktrees/task-<issue>`. If the issue's worktree is registered but its folder is missing, it stops and says so. It keeps `.claude/worktrees/` out of `git status`, copies the git-ignored files `.worktreeinclude` matches, and prints the worktree's path last.
+3. Run `bash ~/.claude/skills/worktree/worktree.sh new <issue> <branch>`. It fetches origin, then reuses the issue's worktree wherever it is, or a branch that already exists for the issue, before making a new branch from the base at `.claude/worktrees/task-<issue>`. If the issue's worktree is registered but its folder is missing, it stops and says so. It keeps `.claude/worktrees/` out of `git status`, copies the git-ignored files `.worktreeinclude` matches, and prints the worktree's path last.
 4. Report the path, the branch, anything reused or copied, and the next step: within about half a minute the worktree appears in Workbench's sidebar under the repo's project, labelled `<branch>`; open a Claude tab on it there and run `/task <issue>`. On a machine without Workbench, start Claude in the worktree's folder instead.
 
 ## `/worktree <name> <branch>`
@@ -38,7 +38,7 @@ What the button doesn't do:
 - **Name the branch for the issue.** It suggests `feat/` plus the first four words of the description, whatever the issue's label, and `/task` doesn't rename it, since Workbench knows the worktree by its branch.
 - **Wait for `/task`.** The description is also the new tab's first prompt, so it has to be something safe for Claude to act on, such as `Wait for /task 12`.
 - **Pick up earlier work.** It makes a new branch even when the issue already has one. `/worktree <issue>` reuses it.
-- **Put the worktree where `clean` looks.** It goes beside the repo, at `<repo>.worktrees/<branch with / turned into ->`, unless Workbench's settings say otherwise. Workbench deletes it after its PR merges, when nothing would be lost. After a local merge, removing it from Workbench is up to the user.
+- **Put the worktree under `.claude/worktrees/`.** It goes beside the repo, at `<repo>.worktrees/<branch with / turned into ->`, unless Workbench's settings say otherwise. Workbench deletes it after its PR merges, when nothing would be lost. After a local merge, `clean` asks Workbench to remove it.
 
 ## `.worktreeinclude`
 
@@ -50,4 +50,6 @@ It follows Claude Code, which reads the same file when it makes a worktree (`cla
 
 ## `/worktree list` and `/worktree clean`
 
-`list` shows each worktree with its PR, status, size and verdict. `clean` without `--yes` is a dry run: show the user what it would remove, and run it with `--yes` once they agree, adding `--keep <path>` for each worktree they want spared, with the path as `clean` showed it. It removes a worktree and its branch only when the branch is merged (its PR merged with the same head commit, or the head merged into the base branch with `--no-ff`), nothing is uncommitted, and no process has files open inside it. It keeps every worktree outside `.claude/worktrees/`, Workbench's included. Report what was removed.
+`list` shows each worktree with its PR, status, size and verdict. `clean` without `--yes` is a dry run: show the user what it would remove, and run it with `--yes` once they agree, adding `--keep <path>` for each worktree they want spared, with the path as `clean` showed it. It removes a worktree and its branch only when the branch is merged, nothing is uncommitted, and no process has files open inside it. Merged means its PR merged with the same head commit, or its head merged into the base with `--no-ff` after the branch had commits of its own: a branch just made can sit on a merged head, and `clean` keeps it, saying `no commits of its own`.
+
+A worktree Workbench made is removed through Workbench (`bench remove`), which takes its row away too, and only while its agent is idle. Workbench refuses one with unpushed commits, which after a local merge means until the merge is pushed; `clean` passes the refusal on. Every other worktree outside `.claude/worktrees/` is kept. Report what was removed and what was refused.
