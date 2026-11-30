@@ -81,9 +81,11 @@ end
 # source too, so both see the same references. CI sets SOPS_AGE_KEY/_FILE instead.
 test -r ~/.config/op-refs.env; and source ~/.config/op-refs.env
 
-# bat as the man pager (bat is installed via .chezmoiexternal.toml)
-set -gx MANROFFOPT "-c"
-set -gx MANPAGER "sh -c 'col -bx | bat -l man -p'"
+# bat as the man pager, on machines that have it
+if command -q bat
+    set -gx MANROFFOPT "-c"
+    set -gx MANPAGER "sh -c 'col -bx | bat -l man -p'"
+end
 
 # Helpers for !! / !$ bindings set up in the is-interactive block above
 function __history_previous_command
@@ -106,24 +108,19 @@ function __history_previous_command_arguments
     end
 end
 
-# history with timestamps
+# Bare `history` lists with timestamps. Anything with arguments goes to
+# fish's own function, kept under another name before this one replaces it.
+functions -q __fish_history_stock; or functions --copy history __fish_history_stock
 function history
-    builtin history --show-time='%F %T '
+    if set -q argv[1]
+        __fish_history_stock $argv
+    else
+        builtin history --show-time='%F %T '
+    end
 end
 
 function backup --argument filename
     cp $filename $filename.bak
-end
-
-function copy
-    set count (count $argv | tr -d \n)
-    if test "$count" = 2; and test -d "$argv[1]"
-        set from (echo $argv[1] | trim-right /)
-        set to (echo $argv[2])
-        command cp -r $from $to
-    else
-        command cp $argv
-    end
 end
 
 # cd shortcuts
