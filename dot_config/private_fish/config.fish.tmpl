@@ -184,3 +184,22 @@ alias apt-get='man pacman'
 alias please='sudo'
 alias hw='hwinfo --short'
 {{- end }}
+
+# In an agent session this file must not hand your identity back: the lines
+# above set SSH_AUTH_SOCK, and fish_user_paths puts Homebrew ahead of the
+# agent's shims. This does for any fish what `agent-run fish` does for the one
+# it starts. A universal variable can't be erased without editing
+# fish_variables, so a blocked one is overridden with an empty value. Keep
+# this block last.
+if set -q AGENT_IDENTITY; and set -q AGENT_IDENTITY_DIR
+    for v in (string split ' ' -- $AGENT_IDENTITY_UNSET)
+        set -eg $v
+        set -q $v; and set -gx $v ''
+    end
+    fish_add_path --move --path $AGENT_IDENTITY_DIR/shims
+    # Inside as-owner, your ssh, scp, sftp and op stay in front.
+    if set -q AS_OWNER_RUN
+        fish_add_path --move --path $AGENT_IDENTITY_DIR/owner-shims
+        set -gx SSH_AUTH_SOCK ~/.1password/agent.sock
+    end
+end
