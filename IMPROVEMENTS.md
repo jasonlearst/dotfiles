@@ -60,6 +60,32 @@ set -gx SSH_AUTH_SOCK "$HOME/.ssh/agent.sock"
 Plus tmux: `set -g update-environment "SSH_AUTH_SOCK ..."` so new panes
 re-read it.
 
+### [ ] Agent identity on Linux and on work machines
+**Files:** `.chezmoiignore:35-39`, `.chezmoi.toml.tmpl:5-11`,
+`private_dot_agent-identity/`
+**Why:** The identity installs only on personal Macs: the ignore block drops
+it when the OS isn't macOS or `.isWork` is true, and the name and email
+prompts follow the same test. A Linux machine that runs agents gets none, and
+a work machine would want its own agent under a different name, not the
+personal one.
+**Approach:** Replace the "personal Mac" test with its own answer
+(`promptBoolOnce`), keep the name and email as per-machine answers, and check
+each script for macOS-only parts. The Gitea MCP server that
+`agent-gitea-mcp` wraps is installed by hand today; install it with the
+identity.
+
+### [ ] jj under the agent identity, and without Beyond Compare
+**Files:** `dot_config/private_jj/config.toml.tmpl`,
+`private_dot_agent-identity/private_readonly_activate.tmpl`
+**Why:** jj isn't in use right now. When it is: jj commits always carry the
+owner's identity, even in a repo set to `agent.commitAs agent`, because
+nothing points jj at the agent in an agent session. The jj config also names
+Beyond Compare as merge editor and diff formatter on every OS, so `jj diff`
+fails where it isn't installed.
+**Approach:** Give jj its identity from the environment in `activate`
+(`JJ_USER`, `JJ_EMAIL`), by the same rule the git shim uses, and write the
+Beyond Compare lines only where the tool is present.
+
 ---
 
 ## macOS dotfiles to import
