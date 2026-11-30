@@ -2,16 +2,19 @@
 # identity, which that file may have undone (SSH_AUTH_SOCK, PATH order).
 [[ -r $HOME/.zshrc ]] && source $HOME/.zshrc
 
-# Node from the nearest .nvmrc, set up here unless ~/.zshrc already did. fnm env
-# picks it for the starting folder, but hides a missing version; the hook call
-# reports it, with no stdin so fnm can't hold up the shell asking to install it.
+# Node from the nearest .nvmrc, parent folders included, whether or not ~/.zshrc
+# already set fnm up. fnm env picks it for the starting folder, but hides a
+# missing version; the hook call reports it. The hook has no stdin, so fnm can't
+# hold up an agent, at startup or on cd, asking to install the version.
 # The rehash stops zsh reusing the node it found before a cd switched versions,
 # such as Homebrew's with `fnm default system`.
 if command -v fnm >/dev/null; then
-  (( $+functions[_fnm_autoload_hook] )) || eval "$(fnm env --use-on-cd --version-file-strategy=recursive --log-level=error --shell zsh)"
+  export FNM_VERSION_FILE_STRATEGY=recursive FNM_LOGLEVEL=error
+  (( $+functions[_fnm_autoload_hook] )) || eval "$(fnm env --use-on-cd --shell zsh)"
+  _fnm_autoload_hook() { fnm use --silent-if-unchanged </dev/null }
   _fnm_rehash() { rehash }
   add-zsh-hook chpwd _fnm_rehash
-  _fnm_autoload_hook </dev/null
+  _fnm_autoload_hook
 fi
 
 source ${AGENT_IDENTITY_DIR:-$HOME/.agent-identity}/activate
