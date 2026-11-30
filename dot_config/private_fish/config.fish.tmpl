@@ -106,9 +106,15 @@ function __history_previous_command_arguments
     end
 end
 
-# history with timestamps
+# Bare `history` lists with timestamps. Anything with arguments goes to
+# fish's own function, kept under another name before this one replaces it.
+functions -q __fish_history_stock; or functions --copy history __fish_history_stock
 function history
-    builtin history --show-time='%F %T '
+    if set -q argv[1]
+        __fish_history_stock $argv
+    else
+        builtin history --show-time='%F %T '
+    end
 end
 
 function backup --argument filename
