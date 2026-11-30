@@ -80,6 +80,12 @@ if not set -q SSH_CONNECTION; or not test -S "$SSH_AUTH_SOCK"
 end
 {{- end }}
 
+# Over ssh, op's approval would also appear on this machine's screen. With its
+# app integration off for the session, `op signin` asks in this terminal.
+if set -q SSH_CONNECTION
+    set -gx OP_BIOMETRIC_UNLOCK_ENABLED false
+end
+
 # op:// references (not secrets), such as SOPS_AGE_KEY_CMD, which sops 3.11+
 # runs whenever it needs the age key. They live in one file that agent shells
 # source too, so both see the same references. CI sets SOPS_AGE_KEY/_FILE instead.
