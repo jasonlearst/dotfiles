@@ -29,13 +29,7 @@ Other distros currently print a "skipping" notice.
 `bat` vs `batcat`).
 
 ### [ ] Split Brewfile into common / darwin / work
-**Why:** `dot_Brewfile` mixes CLI tools (portable) with macOS casks. Hard to
-share with Linux/WSL Homebrew.
-**Approach:**
-- `dot_Brewfile_common` — bat, fzf, ripgrep, fd, jq, etc.
-- `dot_Brewfile_darwin` — casks + iOS/cocoapods
-- `dot_Brewfile_work.tmpl` gated on `.isWork`
-- Update darwin install script to bundle all three
+Filed as https://github.com/jasonlearst/dotfiles/issues/16.
 
 ### [ ] Wire `.isWork` into gitconfig email
 **File:** `dot_gitconfig.tmpl:3`
