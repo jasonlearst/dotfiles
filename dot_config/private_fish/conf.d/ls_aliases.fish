@@ -2,7 +2,7 @@
 
 function _ls_wrapper --description 'Wrapper for eza/lsd/ls'
     if command -q eza
-        command eza --color=always --group-directories-first --icons $argv
+        command eza --color=auto --group-directories-first --icons=auto $argv
     else if command -q lsd
         command lsd $argv
     else
@@ -32,8 +32,4 @@ end
 
 function lt --description 'Show tree of directory contents'
     _ls_wrapper --tree $argv
-end
-
-function l. --description 'Show only dotfiles'
-    _ls_wrapper -a | grep -e '^\.'
 end
