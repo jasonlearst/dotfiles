@@ -4,3 +4,10 @@
 .local/bin/jump
 # Homebrew never read this one; brew.env now lives in ~/.homebrew.
 .config/homebrew/brew.env
+# Replaced by conf.d/ls_aliases.fish. chezmoi leaves a target behind when its
+# source file goes, so these stayed on every machine that had them.
+.config/fish/functions/l.fish
+.config/fish/functions/la.fish
+.config/fish/functions/lla.fish
+.config/fish/functions/ls.fish
+.config/fish/functions/lt.fish
