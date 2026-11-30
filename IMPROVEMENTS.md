@@ -32,11 +32,7 @@ Other distros currently print a "skipping" notice.
 Filed as https://github.com/jasonlearst/dotfiles/issues/16.
 
 ### [ ] Wire `.isWork` into gitconfig email
-**File:** `dot_gitconfig.tmpl:3`
-**Why:** Right now `.email` is one value across all machines. Most people
-want a different commit email on work hosts.
-**Approach:** `promptStringOnce` for `workEmail` at init, then
-`email = {{ if .isWork }}{{ .workEmail }}{{ else }}{{ .email }}{{ end }}`.
+Filed as https://github.com/jasonlearst/dotfiles/issues/22.
 
 ### [ ] Add `.has1Password` flag (or similar) for ssh-config gating
 **Why:** The 1Password agent / personal-key lines in
@@ -88,10 +84,7 @@ other prefs. Annoying to recreate.
 **Approach:** `private_dot_config/htop/htoprc` (htop owns it 0600).
 
 ### [ ] Add `dot_zshrc` companion to `dot_bash_profile`
-**Why:** macOS default shell is zsh. If a script lands in zsh before
-exec-ing fish, behavior should match `dot_bash_profile`.
-**Approach:** Mirror `dot_bash_profile` structure: source `.profile`,
-`.zshrc` interactive bits, then `exec fish` if interactive.
+Filed as https://github.com/jasonlearst/dotfiles/issues/23.
 
 ---
 
