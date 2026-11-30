@@ -1,12 +1,19 @@
 {{- /*
   Map Go-style arch (.chezmoi.arch) to the Rust target triples used by most
   release artifacts (eza, zellij, jj, mcfly, tere). amd64 -> x86_64,
-  arm64 -> aarch64.
+  arm64 -> aarch64. An arch that isn't listed maps to "", which matches no
+  asset.
+
+  Every Linux tool sits inside `with`: a project that publishes no build for
+  this platform gives an empty URL, and chezmoi stops every command on an
+  external without one. Skipping the tool keeps the rest working.
 */ -}}
 {{- $rustArch := dict "amd64" "x86_64" "arm64" "aarch64" -}}
-{{- $a := index $rustArch .chezmoi.arch -}}
+{{- $a := get $rustArch .chezmoi.arch -}}
 {{- /* bob (neovim version manager) names arm64 as "arm", not "aarch64". */ -}}
-{{- $bobArch := index (dict "amd64" "x86_64" "arm64" "arm") .chezmoi.arch -}}
+{{- $bobArch := get (dict "amd64" "x86_64" "arm64" "arm") .chezmoi.arch -}}
+{{- /* tere publishes musl builds for x86_64 only; arm64 gets the gnu build. */ -}}
+{{- $tereLibc := ternary "musl" "gnu" (eq .chezmoi.arch "amd64") -}}
 [".tmux/plugins/tpm"]
     type = "git-repo"
     url = "https://github.com/tmux-plugins/tpm"
@@ -16,44 +23,60 @@
     url = "https://raw.githubusercontent.com/junegunn/vim-plug/master/plug.vim"
     refreshPeriod = "168h"
 {{- if eq .chezmoi.os "linux" }}
+{{-   with gitHubLatestReleaseAssetURL "MordechaiHadad/bob" (printf "bob-linux-%s.zip" $bobArch) }}
 [".local/bin/bob"]
     type = "archive-file"
-    url = {{ gitHubLatestReleaseAssetURL "MordechaiHadad/bob" (printf "bob-linux-%s.zip" $bobArch) | quote }}
+    url = {{ . | quote }}
     executable = true
     path = {{ printf "bob-linux-%s/bob" $bobArch | quote }}
+{{-   end }}
+{{-   with gitHubLatestReleaseAssetURL "eza-community/eza" (printf "eza_%s-unknown-linux-gnu.tar.gz" $a) }}
 [".local/bin/eza"]
     type = "archive-file"
-    url = {{ gitHubLatestReleaseAssetURL "eza-community/eza" (printf "eza_%s-unknown-linux-gnu.tar.gz" $a) | quote }}
+    url = {{ . | quote }}
     executable = true
     path = "./eza"
+{{-   end }}
+{{-   with gitHubLatestReleaseAssetURL "zellij-org/zellij" (printf "zellij-%s-unknown-linux-musl.tar.gz" $a) }}
 [".local/bin/zellij"]
     type = "archive-file"
-    url = {{ gitHubLatestReleaseAssetURL "zellij-org/zellij" (printf "zellij-%s-unknown-linux-musl.tar.gz" $a) | quote }}
+    url = {{ . | quote }}
     executable = true
     path = "zellij"
+{{-   end }}
+{{-   with gitHubLatestReleaseAssetURL "junegunn/fzf" (printf "fzf-*-%s_%s.tar.gz" .chezmoi.os .chezmoi.arch) }}
 [".local/bin/fzf"]
     type = "archive-file"
-    url = {{ gitHubLatestReleaseAssetURL "junegunn/fzf" (printf "fzf-*-%s_%s.tar.gz" .chezmoi.os .chezmoi.arch) | quote }}
+    url = {{ . | quote }}
     executable = true
     path = "fzf"
+{{-   end }}
+{{-   with gitHubLatestReleaseAssetURL "jj-vcs/jj" (printf "jj-*-%s-unknown-%s-musl.tar.gz" $a .chezmoi.os) }}
 [".local/bin/jj"]
     type = "archive-file"
-    url = {{ gitHubLatestReleaseAssetURL "jj-vcs/jj" (printf "jj-*-%s-unknown-%s-musl.tar.gz" $a .chezmoi.os) | quote }}
+    url = {{ . | quote }}
     executable = true
     path = "./jj"
+{{-   end }}
+{{-   with gitHubLatestReleaseAssetURL "cantino/mcfly" (printf "mcfly-*-%s-unknown-%s-musl.tar.gz" $a .chezmoi.os) }}
 [".local/bin/mcfly"]
     type = "archive-file"
-    url = {{ gitHubLatestReleaseAssetURL "cantino/mcfly" (printf "mcfly-*-%s-unknown-%s-musl.tar.gz" $a .chezmoi.os) | quote }}
+    url = {{ . | quote }}
     executable = true
     path = "mcfly"
+{{-   end }}
+{{-   with gitHubLatestReleaseAssetURL "mgunyho/tere" (printf "tere-*-%s-unknown-%s-%s.zip" $a .chezmoi.os $tereLibc) }}
 [".local/bin/tere"]
     type = "archive-file"
-    url = {{ gitHubLatestReleaseAssetURL "mgunyho/tere" (printf "tere-*-%s-unknown-%s-musl.zip" $a .chezmoi.os) | quote }}
+    url = {{ . | quote }}
     executable = true
     path = "tere"
+{{-   end }}
+{{-   with gitHubLatestReleaseAssetURL "ajeetdsouza/zoxide" (printf "zoxide-*-%s-unknown-%s-musl.tar.gz" $a .chezmoi.os) }}
 [".local/bin/zoxide"]
     type = "archive-file"
-    url = {{ gitHubLatestReleaseAssetURL "ajeetdsouza/zoxide" (printf "zoxide-*-%s-unknown-%s-musl.tar.gz" $a .chezmoi.os) | quote }}
+    url = {{ . | quote }}
     executable = true
     path = "zoxide"
+{{-   end }}
 {{- end -}}
