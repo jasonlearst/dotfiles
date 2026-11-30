@@ -27,3 +27,10 @@ fi
 
 # Per-machine overrides — keep this last so .local can adjust anything above
 [ -f "$HOME/.profile.local" ] && . "$HOME/.profile.local"
+
+# In an agent session, put the agent identity back. A login shell has just
+# rebuilt PATH (on macOS /etc/profile moves the system folders first), which
+# puts the real ssh, op and git ahead of the agent's.
+if [ -n "${AGENT_IDENTITY:-}" ] && [ -r "${AGENT_IDENTITY_DIR:-$HOME/.agent-identity}/activate" ]; then
+    . "${AGENT_IDENTITY_DIR:-$HOME/.agent-identity}/activate"
+fi
