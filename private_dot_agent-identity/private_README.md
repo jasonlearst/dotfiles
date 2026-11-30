@@ -35,6 +35,12 @@ bash and sh have no such hook. `cd -q` skips hooks, direnv's included. And a
 command that *starts* in a direnv repo whose `.envrc` wasn't loaded before
 `activate` still gets that `.envrc` over the identity until it `cd`s.
 
+A shell started inside a session puts the identity back by itself: zsh through
+the files in `zsh/`, a login bash or sh through the last lines of `~/.profile`
+and `~/.bash_profile`, and fish through the last block of `config.fish`. They
+need to, because a login shell rebuilds PATH with the system folders first,
+and `config.fish` sets `SSH_AUTH_SOCK`.
+
 Check it with `activate.test.zsh`, which uses throwaway folders only.
 
 ## What's in here
@@ -143,7 +149,9 @@ local.env             per machine: your Gitea SSH host and URL (kept private)
   `~/.config/op-refs.env` (references, not secrets), so tools such as sops and
   infra's `with-secrets.sh` find them; they only resolve inside `as-owner`.
   Your 1Password configuration is untouched.
-- **fish**: `agent-run fish` re-applies the identity after `config.fish`. Fish
+- **fish**: the last block of `config.fish` re-applies the identity in any fish
+  started from an agent session, and `agent-run fish` does it for the one it
+  starts. Fish
   universal variables (like a stale `SOPS_AGE_KEY_CMD`) can't be removed without
   editing `fish_variables`, so the blocked ones are overridden with empty values.
 
@@ -171,14 +179,17 @@ yours (your `~/.ssh/config`, no agent forwarding, no password fallback), while
 git, gh, tea and railway stay the agent's. 1Password asks for your approval,
 so it works only while you're at the Mac; away, the prompt goes unanswered and
 the command fails. `--why` is required. A run is capped at 30 minutes
-(`--max 90s`, `--max 2h`), Ansible's shared ssh connections are closed when it
+(`--max` takes one number with s, m or h, like `90s` or `2h`). An interrupt
+ends the command too, and the same clean-up still runs. A shell the command
+starts keeps your ssh and op in front. Ansible's shared ssh connections are closed when it
 ends (infra's ControlPersist would keep them logged in as you for 30 minutes),
 and if `op` was used, `op signout` ends its authorization so the next run asks
 again. Each run, and each ssh and op call in it, is logged to
 `~/Library/Logs/agent-identity/as-owner.log` and the macOS log:
 `/usr/bin/log show --last 1d --predicate 'eventMessage BEGINSWITH "as-owner "'`.
 Claude Code always asks before running `as-owner`, and before the direct
-bypasses (`SSH_AUTH_SOCK=…`, `/usr/bin/ssh`, `/usr/local/bin/op`).
+bypasses (`as-owner` by its full path, anything under `owner-shims/`,
+`SSH_AUTH_SOCK=…`, `/usr/bin/ssh`, `/usr/local/bin/op`).
 
 `op` needs one more thing than ssh. It reads the 1Password app's settings in
 `~/Library/Group Containers/2BUA8C4S2C.com.1password`, and macOS lets a process
