@@ -29,20 +29,10 @@ Other distros currently print a "skipping" notice.
 `bat` vs `batcat`).
 
 ### [ ] Split Brewfile into common / darwin / work
-**Why:** `dot_Brewfile` mixes CLI tools (portable) with macOS casks. Hard to
-share with Linux/WSL Homebrew.
-**Approach:**
-- `dot_Brewfile_common` — bat, fzf, ripgrep, fd, jq, etc.
-- `dot_Brewfile_darwin` — casks + iOS/cocoapods
-- `dot_Brewfile_work.tmpl` gated on `.isWork`
-- Update darwin install script to bundle all three
+Filed as https://github.com/jasonlearst/dotfiles/issues/16.
 
 ### [ ] Wire `.isWork` into gitconfig email
-**File:** `dot_gitconfig.tmpl:3`
-**Why:** Right now `.email` is one value across all machines. Most people
-want a different commit email on work hosts.
-**Approach:** `promptStringOnce` for `workEmail` at init, then
-`email = {{ if .isWork }}{{ .workEmail }}{{ else }}{{ .email }}{{ end }}`.
+Filed as https://github.com/jasonlearst/dotfiles/issues/22.
 
 ### [ ] Add `.has1Password` flag (or similar) for ssh-config gating
 **Why:** The 1Password agent / personal-key lines in
@@ -70,6 +60,32 @@ set -gx SSH_AUTH_SOCK "$HOME/.ssh/agent.sock"
 Plus tmux: `set -g update-environment "SSH_AUTH_SOCK ..."` so new panes
 re-read it.
 
+### [ ] Agent identity on Linux and on work machines
+**Files:** `.chezmoiignore:35-39`, `.chezmoi.toml.tmpl:5-11`,
+`private_dot_agent-identity/`
+**Why:** The identity installs only on personal Macs: the ignore block drops
+it when the OS isn't macOS or `.isWork` is true, and the name and email
+prompts follow the same test. A Linux machine that runs agents gets none, and
+a work machine would want its own agent under a different name, not the
+personal one.
+**Approach:** Replace the "personal Mac" test with its own answer
+(`promptBoolOnce`), keep the name and email as per-machine answers, and check
+each script for macOS-only parts. The Gitea MCP server that
+`agent-gitea-mcp` wraps is installed by hand today; install it with the
+identity.
+
+### [ ] jj under the agent identity, and without Beyond Compare
+**Files:** `dot_config/private_jj/config.toml.tmpl`,
+`private_dot_agent-identity/private_readonly_activate.tmpl`
+**Why:** jj isn't in use right now. When it is: jj commits always carry the
+owner's identity, even in a repo set to `agent.commitAs agent`, because
+nothing points jj at the agent in an agent session. The jj config also names
+Beyond Compare as merge editor and diff formatter on every OS, so `jj diff`
+fails where it isn't installed.
+**Approach:** Give jj its identity from the environment in `activate`
+(`JJ_USER`, `JJ_EMAIL`), by the same rule the git shim uses, and write the
+Beyond Compare lines only where the tool is present.
+
 ---
 
 ## macOS dotfiles to import
@@ -94,10 +110,7 @@ other prefs. Annoying to recreate.
 **Approach:** `private_dot_config/htop/htoprc` (htop owns it 0600).
 
 ### [ ] Add `dot_zshrc` companion to `dot_bash_profile`
-**Why:** macOS default shell is zsh. If a script lands in zsh before
-exec-ing fish, behavior should match `dot_bash_profile`.
-**Approach:** Mirror `dot_bash_profile` structure: source `.profile`,
-`.zshrc` interactive bits, then `exec fish` if interactive.
+Filed as https://github.com/jasonlearst/dotfiles/issues/23.
 
 ---
 
