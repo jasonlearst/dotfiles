@@ -10,7 +10,7 @@ Before step 1, read `~/.claude/skills/task/tasks-section.md`, which defines the 
 
 This session stays in the folder it started in: reach the worktree with absolute paths and `git -C`.
 
-1. **Worktree.** Run `bash ~/.claude/skills/worktree/worktree.sh new tasks-setup <branch>`. The branch is `chore/move-to-shared-task-skills` when the repo has project copies to migrate, and `docs/add-tasks-section` otherwise. Done when it prints the worktree's path.
+1. **Worktree.** Run `bash ~/.claude/skills/worktree/worktree.sh new tasks-setup <branch>`, with `WORKTREE_BASE=origin/<base>` in front when the repo's work targets a base other than origin's default branch, as `~/.claude/skills/task/forges.md` defines `<base>`. The branch is `chore/move-to-shared-task-skills` when the repo has project copies to migrate, and `docs/add-tasks-section` otherwise. Done when it prints the worktree's path.
 
 2. **Survey** the repo in the worktree, which is at origin's default branch: remotes, build and test setup, CI config, `CLAUDE.md` and every guide it names, `.gitignore`, the project copies of the skills and every file they point at, and any script or doc about issues, tasks or worktrees. If the repo already has a Tasks section, compare it with `tasks-section.md` and change only what's missing or stale. Done when you can fill each field `tasks-section.md` lists, or say why it doesn't apply, from what you've read rather than guessed.
 
@@ -29,7 +29,7 @@ This session stays in the folder it started in: reach the worktree with absolute
 
    Done when every line of the old copies is moved, dropped as shared process, or listed for the user.
 
-5. **Check.** `git -C <worktree> grep` finds no reference to a removed file, skill path or `EnterWorktree`. `bash ~/.claude/skills/worktree/worktree.sh list`, run from the repo, reads its worktrees and PRs, with `TEA_LOGIN=<login>` in front on Gitea. When anything beyond docs changed, such as a removed script that a test runner or CI might call, run the repo's fast check tier. Done when all three pass.
+5. **Check.** `git -C <worktree> grep` finds no reference to a removed file, skill path or `EnterWorktree`. `bash ~/.claude/skills/worktree/worktree.sh list`, run from the repo, reads its worktrees and PRs, with `TEA_LOGIN=<login>` in front on Gitea and `WORKTREE_BASE=origin/<base>` when the Tasks section names a Base. When anything beyond docs changed, such as a removed script that a test runner or CI might call, run the repo's fast check tier. Done when all three pass.
 
 6. **Review.** Show the user the Tasks section, any runbook, the files removed, and the lines you dropped or listed. Done when they agree, or their changes are made and they agree to those.
 

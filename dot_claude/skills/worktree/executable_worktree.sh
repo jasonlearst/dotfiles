@@ -128,10 +128,12 @@ cmd_new() {
 
   if [[ -n $issue ]] && ! git show-ref --quiet --verify "refs/heads/$branch" \
     && ! git show-ref --quiet --verify "refs/remotes/origin/$branch"; then
+    # awk reads to the end. head would close the pipe on the second for-each-ref, and pipefail then ends the script
+    # with SIGPIPE before it has said anything.
     other="$( {
       git for-each-ref --format='%(refname:lstrip=2)' "refs/heads/*/$issue-*"
       git for-each-ref --format='%(refname:lstrip=3)' "refs/remotes/origin/*/$issue-*"
-    } | head -n 1)"
+    } | awk 'NR == 1')"
     if [[ -n $other ]]; then
       echo "Issue $issue already has branch $other; using it instead of $branch" >&2
       branch="$other"
@@ -174,7 +176,7 @@ fast_forward() {
     echo "$branch is level with $base" >&2
   elif [[ $own -gt 0 ]]; then
     echo "Left $branch where it is: $own commit(s) of its own" >&2
-  elif grep -qx "$(git -C "$path" rev-parse HEAD)" <<<"$merged_heads"; then
+  elif grep -qx "$(git -C "$path" rev-parse HEAD)" <<<"$merged_heads" && [[ $(history_of "$branch") != fresh ]]; then
     echo "Left $branch where it is: already merged into ${base#origin/}" >&2
   elif [[ $ahead -gt 0 ]]; then
     echo "Left $branch where it is: it starts from local ${base#origin/}, $ahead commit(s) ahead of $base" >&2
@@ -223,11 +225,34 @@ load_merged_heads() {
   merged_heads="$(git rev-list --merges --parents "${main_refs[@]}" | cut -d' ' -f3- | tr ' ' '\n')"
 }
 
+# Whether a branch ever had commits of its own, from its reflog: worked, fresh or unknown. A head on the merged list
+# isn't proof of a merge: a branch just made from origin's tip sits on one when the local base has merged origin.
+# Only "worked" lets clean remove it, since a wrong keep costs a folder and a wrong remove costs work.
+history_of() {
+  local log
+  log="$(git reflog show --format=%gs "refs/heads/$1" 2>/dev/null)" || log=""
+  if [[ -z $log ]]; then echo unknown
+  elif grep -qE "^(commit|cherry-pick|revert|am)( \\(|:)|^branch: Created from (refs/remotes/)?origin/$1\$" <<<"$log"; then echo worked
+  elif ! grep -qvE '^(branch: Created from |merge .*: Fast-forward$|pull.*: Fast-forward$)' <<<"$log"; then echo fresh
+  else echo unknown
+  fi
+}
+
+# Worktrees Workbench made, one TSV row each: path, agent name, idle or busy. Empty where Workbench isn't running.
+load_workbench() {
+  workbench=""
+  if command -v bench >/dev/null && command -v jq >/dev/null; then
+    workbench="$(bench status --json 2>/dev/null </dev/null | jq -r '.agents[]? | select(.kind == "agent")
+      | [.path, .name, (if any(.sessions[]?; .state != "idle") then "busy" else "idle" end)] | @tsv' 2>/dev/null)" || workbench=""
+  fi
+}
+
 load_remote_state() {
   git -C "$primary" fetch --quiet origin
   remote_heads="$(git ls-remote --heads origin)" || die "can't read origin"
   prs="$(pr_rows)" || die "can't read PRs from $FORGE ($REPO)"
   load_merged_heads
+  load_workbench
   open_files="$(lsof -n -P -Fpcn 2>/dev/null | awk '
     /^p/ { pid = substr($0, 2) }
     /^c/ { cmd = substr($0, 2) }
@@ -247,10 +272,11 @@ find_pr() {
   IFS=$'\t' read -r pr_number pr_state _ pr_head <<<"$line" || true
 }
 
-# Sets verdict (remove|keep), reason, pr_label and status for one worktree.
+# Sets verdict (remove|keep), reason, pr_label and status for one worktree, and via_workbench to its agent's name
+# when Workbench has to do the removing.
 judge() {
-  local path="$1" branch="$2" state="$3" created ahead processes
-  verdict=keep reason="" pr_label="-" status="-"
+  local path="$1" branch="$2" state="$3" created ahead processes agent="" agent_state=""
+  verdict=keep reason="" pr_label="-" status="-" via_workbench=""
 
   if [[ $path == "$primary" ]]; then reason="primary checkout"; return; fi
   if [[ $state == prunable ]]; then reason="directory is gone (git worktree prune)"; return; fi
@@ -273,13 +299,22 @@ judge() {
     if [[ $unpushed -gt 0 ]]; then status="$unpushed local-only"; else status="clean"; fi
   fi
 
-  # Older worktrees live elsewhere, and this script didn't create them.
-  if [[ $path != "$primary/.claude/worktrees/"* ]]; then reason="outside .claude/worktrees"; return; fi
+  # Outside .claude/worktrees, only Workbench's worktrees are judged: it can remove them, row and all. The rest were
+  # made by hand.
+  if [[ $path != "$primary/.claude/worktrees/"* ]]; then
+    IFS=$'\t' read -r _ agent agent_state < <(awk -F'\t' -v p="$path" '$1 == p' <<<"$workbench") || true
+    if [[ -z $agent ]]; then reason="outside .claude/worktrees"; return; fi
+  fi
   if [[ $state == locked ]]; then reason="locked"; return; fi
   if [[ $branch == "-" ]]; then reason="detached HEAD"; return; fi
   if [[ -n $dirty ]]; then reason="uncommitted changes"; return; fi
-  processes="$(processes_in "$path")"
-  if [[ -n $processes ]]; then reason="in use by ${processes% }"; return; fi
+  if [[ -n $agent ]]; then
+    # Its own tab holds files open there, so the agent's state stands in for the process check.
+    if [[ $agent_state != idle ]]; then reason="its Workbench agent is working"; return; fi
+  else
+    processes="$(processes_in "$path")"
+    if [[ -n $processes ]]; then reason="in use by ${processes% }"; return; fi
+  fi
 
   if [[ $branch == worktree-agent-* ]]; then
     ahead="$(git rev-list --count "$base..$branch")"
@@ -295,10 +330,14 @@ judge() {
 
   case "$pr_state" in
     "")
-      if grep -qx "$(git rev-parse "$branch")" <<<"$merged_heads"; then
-        verdict=remove reason="merged into ${base#origin/} with --no-ff"
-      else
+      if ! grep -qx "$(git rev-parse "$branch")" <<<"$merged_heads"; then
         reason="no PR"
+      else
+        case "$(history_of "$branch")" in
+          worked) verdict=remove reason="merged into ${base#origin/} with --no-ff" ;;
+          fresh) reason="no commits of its own" ;;
+          *) reason="its reflog can't say whether it was worked on" ;;
+        esac
       fi
       ;;
     OPEN) reason="PR #$pr_number open" ;;
@@ -312,6 +351,7 @@ judge() {
       ;;
     *) reason="unknown PR state $pr_state" ;;
   esac
+  if [[ $verdict == remove && -n $agent ]]; then via_workbench="$agent" reason+=", through Workbench"; fi
 }
 
 display_path() { echo "${1#"$(dirname "$primary")/"}"; }
@@ -359,7 +399,7 @@ cmd_clean() {
   done
   load_remote_state
 
-  local removed=0
+  local removed=0 refusal
   while IFS=$'\t' read -r path branch state <&3; do
     judge "$path" "$branch" "$state"
     # A session that has just left a worktree holds nothing open there, so the in-use check can't protect it.
@@ -368,6 +408,14 @@ cmd_clean() {
       echo "keep    $(display_path "$path"): $reason"
     elif [[ -z $yes ]]; then
       echo "would remove $(display_path "$path") and branch $branch: $reason"
+    elif [[ -n $via_workbench ]]; then
+      # Workbench removes the worktree, the merged branch and its own row; git alone would leave a dead row.
+      if refusal="$(bench remove "$via_workbench" 2>&1 </dev/null)"; then
+        echo "removed $(display_path "$path") and branch $branch: $reason"
+        removed=$((removed + 1))
+      else
+        echo "keep    $(display_path "$path"): Workbench refused: $(sed -n 1p <<<"$refusal")"
+      fi
     else
       git worktree remove "$path"
       git branch --quiet -D "$branch"

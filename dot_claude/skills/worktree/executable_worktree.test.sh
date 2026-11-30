@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Exercises worktree.sh in a throwaway clone, once per forge, with `gh` and `tea` stubbed so no real PR is involved.
+# Exercises worktree.sh in a throwaway clone, once per forge, with `gh`, `tea` and `bench` stubbed so no real PR or
+# Workbench is involved.
 set -euo pipefail
 
 if [[ -z ${WORKTREE_FORGE:-} ]]; then
@@ -46,7 +47,20 @@ case "\$*" in
   *) echo '[]' ;;
 esac
 EOF
-chmod +x "$tmp/bin/gh" "$tmp/bin/tea"
+# Workbench knows the agents listed in bench-agents.json, and removes one unless bench-refuse exists.
+echo '{"agents": []}' >"$tmp/bench-agents.json"
+cat >"$tmp/bin/bench" <<EOF
+#!/bin/sh
+case "\$1" in
+  status) cat "$tmp/bench-agents.json" ;;
+  remove)
+    echo "\$2" >>"$tmp/bench.log"
+    if [ -e "$tmp/bench-refuse" ]; then echo "\$2 has commits that aren't pushed"; exit 1; fi
+    path=\$(jq -r --arg n "\$2" '.agents[] | select(.name == \$n) | .path' "$tmp/bench-agents.json")
+    git -C "$tmp/repo" worktree remove "\$path" && git -C "$tmp/repo" branch -q -D "\$2" ;;
+esac
+EOF
+chmod +x "$tmp/bin/gh" "$tmp/bin/tea" "$tmp/bin/bench"
 
 task() { "$script" new "$1" "chore/$1-case" 2>/dev/null; }
 commit_in() { git -C "$1" commit --quiet --allow-empty -m "$2"; }
@@ -343,6 +357,83 @@ output="$(prepare "$bare_wt")"
 if grep -q "Copied" <<<"$output"; then fail "copied without a .worktreeinclude"; else echo "ok    no .worktreeinclude, nothing copied"; fi
 
 mv "$tmp/worktreeinclude.before" .worktreeinclude
+
+git branch --quiet fix/19-old-name origin/main
+git push --quiet origin fix/19-old-name
+if output="$("$script" new 19 feat/19-new-name 2>&1)"; then
+  expect "an issue's branch that is both local and on origin is reused" "already has branch fix/19-old-name"
+else
+  fail "new stopped with $? for an issue whose branch is both local and on origin: $output"
+fi
+
+# The local main, ahead of origin by its own merges, now merges origin: origin's tip becomes a merged head.
+git fetch --quiet origin
+git_quiet merge --no-ff -m "Merge origin/main" origin/main
+same "the local main merged origin" "$(git rev-parse 'HEAD^2')" "$(git rev-parse origin/main)"
+on_merged_head="$("$script" new 50 chore/50-case 2>/dev/null)"
+output="$("$script" clean)"
+expect "a fresh branch on a merged head is kept" "keep .*task-50: no commits of its own"
+git push --quiet origin main
+output="$("$script" clean)"
+expect "and still kept once that merge is pushed" "keep .*task-50: no commits of its own"
+
+advance_origin "after the local merge"
+output="$(prepare "$on_merged_head")"
+expect "prepare fast-forwards a fresh branch that sat on a merged head" "^Fast-forwarded chore/50-case to origin/main"
+git_quiet merge --no-ff -m "Merge origin/main again" origin/main
+same "the fast-forwarded head is a merged head again" "$(git rev-parse 'HEAD^2')" "$(head_of "$on_merged_head")"
+output="$("$script" clean)"
+expect "a fresh branch that prepare fast-forwarded is kept" "keep .*task-50: no commits of its own"
+
+commit_in "$on_merged_head" "work on 50"
+git_quiet merge --no-ff -m "Merge chore/50-case" chore/50-case
+output="$("$script" clean)"
+expect "once it has work of its own and is merged, it goes" "would remove .*task-50 and branch chore/50-case: merged into main with --no-ff"
+rm "$(git rev-parse --path-format=absolute --git-common-dir)/logs/refs/heads/chore/50-case"
+output="$("$script" clean)"
+expect "a merged branch whose reflog is missing is kept" "keep .*task-50: its reflog can't say"
+
+wb_wt="$(outside workbench feat/70-case)"
+commit_in "$wb_wt" work
+printf '70\tMERGED\tfeat/70-case\t%s\n' "$(pushed_head "$wb_wt")" >>"$pr_rows"
+agents() { jq -n --arg p "$wb_wt" --arg s "$1" '{agents: [{kind: "project", name: "repo", path: "x", sessions: []},
+  {kind: "agent", name: "feat/70-case", path: $p, sessions: [{state: $s}]}]}' >"$tmp/bench-agents.json"; }
+agents working
+output="$("$script" clean)"
+expect "a Workbench worktree whose agent is working is kept" "keep .*workbench: its Workbench agent is working"
+agents idle
+output="$("$script" clean)"
+expect "a merged Workbench worktree is offered for removal" "would remove .*workbench and branch feat/70-case: PR #70 merged, through Workbench"
+touch "$tmp/bench-refuse"
+output="$("$script" clean --yes)"
+expect "Workbench's refusal is passed on, and the worktree kept" "keep .*workbench: Workbench refused: feat/70-case has commits that aren't pushed"
+if ! exists "$wb_wt"; then fail "a worktree Workbench refused to remove is gone"; fi
+rm "$tmp/bench-refuse"
+output="$("$script" clean --yes)"
+expect "a merged Workbench worktree is removed through Workbench" "removed .*workbench and branch feat/70-case: PR #70 merged, through Workbench"
+same "by the agent's name" "$(tail -n 1 "$tmp/bench.log")" feat/70-case
+if exists "$wb_wt"; then fail "the Workbench worktree is still there"; fi
+echo '{"agents": []}' >"$tmp/bench-agents.json"
+
+# A base other than origin's default branch, as a repo's Tasks section can name.
+git_quiet -C "$tmp/other" pull --ff-only
+git_quiet -C "$tmp/other" checkout -b develop
+git_quiet -C "$tmp/other" commit --allow-empty -m "only on develop"
+git_quiet -C "$tmp/other" push origin develop
+git fetch --quiet origin
+default_wt="$("$script" new 60 chore/60-case 2>/dev/null)"
+develop_wt="$(WORKTREE_BASE=origin/develop "$script" new 61 chore/61-case 2>/dev/null)"
+same "new starts from origin's default branch" "$(head_of "$default_wt")" "$(git rev-parse origin/main)"
+same "WORKTREE_BASE makes new start from that branch" "$(head_of "$develop_wt")" "$(git rev-parse origin/develop)"
+commit_in "$develop_wt" "work for develop"
+git -C "$develop_wt" push --quiet origin HEAD
+git_quiet -C "$tmp/other" fetch origin
+git_quiet -C "$tmp/other" merge --no-ff -m "Merge chore/61-case" origin/chore/61-case
+git_quiet -C "$tmp/other" push origin develop
+output="$("$script" clean)"
+expect "without WORKTREE_BASE, a merge into another base isn't seen" "keep .*task-61: no PR"
+output="$(WORKTREE_BASE=origin/develop "$script" clean)"
+expect "with it, clean judges merges by that base" "would remove .*task-61 and branch chore/61-case: merged into develop with --no-ff"
 
 for bad in "clean --keep" "clean --nope" "clean --keep $tmp/nope" "new" "new a/b x"; do
   if "$script" $bad 2>/dev/null; then fail "'$bad' was accepted"; else echo "ok    '$bad' rejected"; fi
