@@ -4,7 +4,7 @@ description: Turn a rough idea or bug into a well-specified issue that a fresh /
 disable-model-invocation: true
 ---
 
-If the repo root has its own `.claude/skills/file-issue/SKILL.md`, read it and follow it instead of this file.
+If the repo root has its own `.claude/skills/file-issue/SKILL.md`, read it and follow it instead of this file. If not, look for `.claude/skills/file-issue/SKILL.md` in each folder above the repo's primary checkout, the first path `git worktree list` prints, stopping before the home folder, and follow the nearest one the same way: a workspace that holds several repos keeps its copy there.
 
 Capture `$ARGUMENTS` as an issue a future session can work cold, with no access to this conversation. Analyse and specify; the fix belongs to `/task`. When `$ARGUMENTS` describes several unrelated problems, give each its own issue.
 

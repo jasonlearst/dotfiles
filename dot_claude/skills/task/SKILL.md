@@ -4,7 +4,7 @@ description: Work one issue end to end in its worktree — brief, build, verify,
 disable-model-invocation: true
 ---
 
-If the repo root has its own `.claude/skills/task/SKILL.md`, read it and follow it instead of this file.
+If the repo root has its own `.claude/skills/task/SKILL.md`, read it and follow it instead of this file. If not, look for `.claude/skills/task/SKILL.md` in each folder above the repo's primary checkout, the first path `git worktree list` prints, stopping before the home folder, and follow the nearest one the same way: a workspace that holds several repos keeps its copy there.
 
 Work issue `$ARGUMENTS`. The issue is the brief and the PR is the hand-off; this session's chat is disposable.
 
