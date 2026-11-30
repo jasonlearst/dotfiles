@@ -2,3 +2,5 @@
 # (~/.config/nvim used to be listed to wipe stale config; it is now a
 # managed directory, so that entry was removed.)
 .local/bin/jump
+# Homebrew never read this one; brew.env now lives in ~/.homebrew.
+.config/homebrew/brew.env
