@@ -38,13 +38,18 @@ while [ $# -gt 0 ]; do
 done
 [ $# -gt 0 ] || usage
 [ -n "$why" ] || die 'say why, so the transcript and the log record it: as-owner --why "<reason>" -- <command>'
-case $max in
-  *[!0-9smh]*|'') die "--max takes a number with s, m or h, like 90s or 30m" ;;
-  *s) secs=${max%s} ;;
-  *m) secs=$(( ${max%m} * 60 )) ;;
-  *h) secs=$(( ${max%h} * 3600 )) ;;
-  *) secs=$(( max * 60 )) ;;
-esac
+# One number with one unit. Read as base 10, so 08m isn't taken for octal.
+if [[ $max =~ ^([0-9]+)([smh]?)$ ]]; then
+  n=$((10#${BASH_REMATCH[1]}))
+  case ${BASH_REMATCH[2]} in
+    s) secs=$n ;;
+    h) secs=$((n * 3600)) ;;
+    *) secs=$((n * 60)) ;;
+  esac
+else
+  die "--max takes one number with s, m or h, like 90s or 30m"
+fi
+[ "$secs" -gt 0 ] || die "--max must be more than 0"
 [ -S "$SOCK" ] || die "1Password's SSH agent isn't at $SOCK; is 1Password running?"
 
 # Your ssh, scp, sftp and op go in front of the agent's shims, so children
@@ -67,36 +72,76 @@ unset SSH_AGENT_PID
 
 log "start $run cwd=$PWD max=$max why=\"$why\" cmd=$(printf '%q ' "$@")"
 start=$(date +%s)
+child="" timer="" own_group=0
+
+to_child() {  # SIGNAL: to the command, and to everything it started when it has its own group
+  if [ "$own_group" = 1 ]; then kill "-$1" -- "-$child" 2>/dev/null; else kill "-$1" "$child" 2>/dev/null; fi
+}
+
+finish() {  # STATUS: close what the run opened, log it, exit
+  trap '' INT TERM HUP
+  if [ -n "$timer" ]; then
+    # KILL, not TERM: when the command ends at once, the timer's subshell is so
+    # young it still has this script's handlers, swallows a TERM, and the wait
+    # below would last the whole --max.
+    if [ "$own_group" = 1 ]; then
+      kill -KILL -- "-$timer" 2>/dev/null
+    else
+      kill -STOP "$timer" 2>/dev/null; pkill -P "$timer" 2>/dev/null; kill -KILL "$timer" 2>/dev/null
+    fi
+    wait "$timer" 2>/dev/null
+  fi
+  for s in "$tmp"/cp/*; do
+    [ -S "$s" ] && /usr/bin/ssh -O exit -o ControlPath="$s" as-owner-cleanup >/dev/null 2>&1
+  done
+  rm -rf "$tmp"
+  # If op was used, end its authorization now, so the next run asks again instead
+  # of riding on 1Password's 10-minute window.
+  if grep -q " $run op " "$LOG" 2>/dev/null; then
+    "$AI/owner-shims/op" signout --all >/dev/null 2>&1
+  fi
+  log "end $run status=$1 duration=$(( $(date +%s) - start ))s"
+  exit "$1"
+}
+
+# An interrupt must not leave the command running as you with nothing left to
+# stop it or to close what it opened: end it first, then clean up as usual.
+interrupted() {  # NAME NUMBER
+  trap '' INT TERM HUP
+  log "signal $run $1"
+  if [ -n "$child" ]; then
+    to_child TERM
+    i=0
+    while to_child 0 && [ "$i" -lt 50 ]; do sleep 0.2; i=$((i + 1)); done
+    to_child 0 && to_child KILL
+    wait "$child" 2>/dev/null
+  fi
+  finish $((128 + $2))
+}
+trap 'interrupted INT 2' INT
+trap 'interrupted TERM 15' TERM
+trap 'interrupted HUP 1' HUP
 
 if [ -t 0 ]; then
-  "$@" &
+  # bash gives a background command /dev/null for stdin, and does so before it
+  # reads the command's own redirections, so the terminal goes in on a spare
+  # descriptor.
+  exec 3<&0
+  "$@" <&3 3<&- &
   child=$!
+  exec 3<&-
   ( sleep "$secs"; log "timeout $run after $max"; kill -TERM "$child" 2>/dev/null ) &
   timer=$!
-  wait "$child" 2>/dev/null; status=$?
-  kill "$timer" 2>/dev/null; wait "$timer" 2>/dev/null
 else
+  own_group=1
   set -m  # own process group, so a timeout stops everything the command started
   "$@" &
   child=$!
   ( sleep "$secs"; log "timeout $run after $max"; kill -TERM -- "-$child" 2>/dev/null; sleep 10; kill -KILL -- "-$child" 2>/dev/null ) &
   timer=$!
   set +m
-  # 2>/dev/null only hides bash's "Terminated" notice for a killed job; the
-  # command's own output isn't affected.
-  wait "$child" 2>/dev/null; status=$?
-  kill -- "-$timer" 2>/dev/null; wait "$timer" 2>/dev/null
 fi
-
-for s in "$tmp"/cp/*; do
-  [ -S "$s" ] && /usr/bin/ssh -O exit -o ControlPath="$s" as-owner-cleanup >/dev/null 2>&1
-done
-rm -rf "$tmp"
-# If op was used, end its authorization now, so the next run asks again instead
-# of riding on 1Password's 10-minute window.
-if grep -q " $run op " "$LOG" 2>/dev/null; then
-  "$AI/owner-shims/op" signout --all >/dev/null 2>&1
-fi
-
-log "end $run status=$status duration=$(( $(date +%s) - start ))s"
-exit "$status"
+# 2>/dev/null only hides bash's "Terminated" notice for a killed job; the
+# command's own output isn't affected.
+wait "$child" 2>/dev/null; status=$?
+finish "$status"
