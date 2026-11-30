@@ -9,6 +9,12 @@ if [ -f ~/.bashrc ]; then
     . ~/.bashrc
 fi
 
+# In an agent session, put the agent identity back after ~/.bashrc, which may
+# have changed PATH again. ~/.profile did it once already.
+if [ -n "${AGENT_IDENTITY:-}" ] && [ -r "${AGENT_IDENTITY_DIR:-$HOME/.agent-identity}/activate" ]; then
+    . "${AGENT_IDENTITY_DIR:-$HOME/.agent-identity}/activate"
+fi
+
 # Now exec fish for interactive sessions
 if [[ $- == *i* ]]; then
     exec fish

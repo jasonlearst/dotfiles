@@ -17,12 +17,16 @@ def add_unique($rules): ((. // []) + $rules) | reduce .[] as $rule ([]; if index
   "Bash(tea pulls create --login claude *)",
   "Bash(tea issues create --login claude *)",
   "Bash(tea api --login claude -X POST /repos/*/issues/*/comments -d @-)",
-  "Bash(tea api --login claude -X PATCH /repos/*/pulls/* *)"
+  "Bash(tea api --login claude -X PATCH /repos/*/pulls/* *)",
+  "Bash(tea api --login claude -X POST /repos/*/pulls/*/requested_reviewers -d @-)",
+  "Bash(tea api --login claude -X PATCH /repos/*/issues/* -d @-)"
 ]))
 | if $activate != "" then
     .env.CLAUDE_ENV_FILE = $activate
     | .permissions.ask |= add_unique([
         "Bash(as-owner *)",
+        "Bash(*/as-owner *)",
+        "Bash(*/owner-shims/*)",
         "Bash(SSH_AUTH_SOCK=*)",
         "Bash(/usr/bin/ssh *)",
         "Bash(/usr/local/bin/op *)"

@@ -73,9 +73,16 @@ _ai_p=""
 while [ -n "$_ai_rest" ]; do
   _ai_e=${_ai_rest%%:*}
   _ai_rest=${_ai_rest#*:}
-  [ "$_ai_e" = "$_ai/shims" ] || _ai_p="$_ai_p${_ai_p:+:}$_ai_e"
+  [ "$_ai_e" = "$_ai/shims" ] || [ "$_ai_e" = "$_ai/owner-shims" ] || _ai_p="$_ai_p${_ai_p:+:}$_ai_e"
 done
 export PATH="$_ai/shims${_ai_p:+:$_ai_p}"
+
+# Inside as-owner, a shell that re-applies this file (a zsh startup file, the
+# cd hook below, a login bash or sh, fish) keeps as-owner's ssh, scp, sftp and
+# op in front instead of turning back into the agent.
+if [ -n "${AS_OWNER_RUN:-}" ]; then
+  export PATH="$_ai/owner-shims:$PATH" SSH_AUTH_SOCK="$HOME/.1password/agent.sock"
+fi
 
 unset _ai _ai_name _ai_email _ai_n _ai_p _ai_rest _ai_e
 unset -f _ai_git

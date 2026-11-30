@@ -59,9 +59,11 @@ api() {  # METHOD PATH BEARER
 }
 
 installation_id() {  # OWNER
-  local f="$CACHE/$(lower "$1").installation" id
+  local f="$CACHE/$(lower "$1").installation" id json
   if [ -s "$f" ]; then cat "$f"; return; fi
-  id=$(api GET "/app/installations?per_page=100" "$(jwt)" | python3 -I -c '
+  # Asked for separately, so a request that failed isn't reported as "not installed".
+  json=$(api GET "/app/installations?per_page=100" "$(jwt)") || die "couldn't list the app's installations; the request's error is above"
+  id=$(printf '%s' "$json" | python3 -I -c '
 import json, sys
 want = sys.argv[1].lower()
 print(next((str(i["id"]) for i in json.load(sys.stdin) if i["account"]["login"].lower() == want), ""))' "$1")
@@ -72,7 +74,12 @@ print(next((str(i["id"]) for i in json.load(sys.stdin) if i["account"]["login"].
 
 mint() {  # OWNER: print "EXPIRES TOKEN"
   api POST "/app/installations/$(installation_id "$1")/access_tokens" "$(jwt)" |
-    python3 -I -c 'import json, sys; d = json.load(sys.stdin); print(d["expires_at"], d["token"])'
+    python3 -I -c 'import json, sys
+try:
+    d = json.load(sys.stdin)
+    print(d["expires_at"], d["token"])
+except Exception:
+    sys.exit(1)'
 }
 
 token() {  # OWNER
@@ -88,7 +95,13 @@ token() {  # OWNER
     fi
   fi
   # A cached installation ID goes stale if the app was reinstalled; retry once.
-  line=$(mint "$owner" 2>/dev/null) || { rm -f "$CACHE/$owner.installation"; line=$(mint "$owner"); }
+  line=$(mint "$owner" 2>/dev/null) || { rm -f "$CACHE/$owner.installation"; line=$(mint "$owner") || line=""; }
+  # Without this an empty token went into the cache and to the caller, which
+  # then failed later with an error that didn't mention GitHub.
+  case $line in
+    ?*" "?*) ;;
+    *) die "GitHub gave no token for $owner; its error, if any, is above" ;;
+  esac
   (umask 077; mkdir -p "$CACHE"; printf '%s\n' "$line" > "$f")
   printf '%s\n' "${line#* }"
 }
