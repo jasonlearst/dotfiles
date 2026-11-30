@@ -81,9 +81,11 @@ end
 # source too, so both see the same references. CI sets SOPS_AGE_KEY/_FILE instead.
 test -r ~/.config/op-refs.env; and source ~/.config/op-refs.env
 
-# bat as the man pager (bat is installed via .chezmoiexternal.toml)
-set -gx MANROFFOPT "-c"
-set -gx MANPAGER "sh -c 'col -bx | bat -l man -p'"
+# bat as the man pager, on machines that have it
+if command -q bat
+    set -gx MANROFFOPT "-c"
+    set -gx MANPAGER "sh -c 'col -bx | bat -l man -p'"
+end
 
 # Helpers for !! / !$ bindings set up in the is-interactive block above
 function __history_previous_command
