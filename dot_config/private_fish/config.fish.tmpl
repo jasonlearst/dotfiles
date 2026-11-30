@@ -71,10 +71,20 @@ end
 # Uncomment after configuring npiperelay+socat (point at the relayed socket):
 # set -gx SSH_AUTH_SOCK $HOME/.ssh/wsl-1password-agent.sock
 {{- else }}
-if test -S ~/.1password/agent.sock
-    set -gx SSH_AUTH_SOCK ~/.1password/agent.sock
+# Logged in over ssh with a forwarded agent: keep it. 1Password on this machine
+# would ask for approval on its own screen, where nobody is looking.
+if not set -q SSH_CONNECTION; or not test -S "$SSH_AUTH_SOCK"
+    if test -S ~/.1password/agent.sock
+        set -gx SSH_AUTH_SOCK ~/.1password/agent.sock
+    end
 end
 {{- end }}
+
+# Over ssh, op's approval would also appear on this machine's screen. With its
+# app integration off for the session, `op signin` asks in this terminal.
+if set -q SSH_CONNECTION
+    set -gx OP_BIOMETRIC_UNLOCK_ENABLED false
+end
 
 # op:// references (not secrets), such as SOPS_AGE_KEY_CMD, which sops 3.11+
 # runs whenever it needs the age key. They live in one file that agent shells
