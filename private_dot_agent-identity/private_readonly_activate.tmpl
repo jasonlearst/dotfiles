@@ -79,3 +79,24 @@ export PATH="$_ai/shims${_ai_p:+:$_ai_p}"
 
 unset _ai _ai_name _ai_email _ai_n _ai_p _ai_rest _ai_e
 unset -f _ai_git
+
+# In zsh, put the identity back after every cd: a direnv hook undoes it whenever
+# a cd loads or unloads a .envrc. Claude Code pastes that hook's line after this
+# file, so whatever is registered after this hook runs from inside it first
+# (direnv then has nothing left to do), and re-sourcing moves this hook last.
+# A string, because other shells can't parse it; no single quotes inside.
+if [ -n "${ZSH_VERSION-}" ]; then
+  emulate zsh -c '
+    _agent_identity_chpwd() {
+      setopt local_options no_xtrace no_warn_create_global
+      local f later=0
+      for f in "${chpwd_functions[@]}"; do
+        (( later )) && (( $+functions[$f] )) && "$f"
+        [[ $f == _agent_identity_chpwd ]] && later=1
+      done
+      . "${AGENT_IDENTITY_DIR:-$HOME/.agent-identity}/activate"
+    }
+    typeset -ga chpwd_functions
+    chpwd_functions=("${(@)chpwd_functions[@]:#_agent_identity_chpwd}" _agent_identity_chpwd)
+  '
+fi
