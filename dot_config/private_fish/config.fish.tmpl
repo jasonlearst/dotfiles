@@ -71,8 +71,12 @@ end
 # Uncomment after configuring npiperelay+socat (point at the relayed socket):
 # set -gx SSH_AUTH_SOCK $HOME/.ssh/wsl-1password-agent.sock
 {{- else }}
-if test -S ~/.1password/agent.sock
-    set -gx SSH_AUTH_SOCK ~/.1password/agent.sock
+# Logged in over ssh with a forwarded agent: keep it. 1Password on this machine
+# would ask for approval on its own screen, where nobody is looking.
+if not set -q SSH_CONNECTION; or not test -S "$SSH_AUTH_SOCK"
+    if test -S ~/.1password/agent.sock
+        set -gx SSH_AUTH_SOCK ~/.1password/agent.sock
+    end
 end
 {{- end }}
 

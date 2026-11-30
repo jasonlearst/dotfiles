@@ -65,6 +65,13 @@ Host ***REMOVED*** ***REMOVED*** ***REMOVED*** ***REMOVED*** ***REMOVED*** ***RE
 Host *.***REMOVED*** *.***REMOVED*** *.***REMOVED*** *.***REMOVED***
   ForwardAgent yes
 {{ if $hasOnePasswordAgent }}
+# Logged in over ssh with a forwarded agent: keep using it. 1Password on this
+# machine would ask for approval on its own screen. The test runs in the login
+# shell, so it is written to mean the same in sh and fish, and it rules out
+# the 1Password socket because a shell's own config may have just set it.
+Match exec 'test -n "$SSH_CONNECTION" && test -S "$SSH_AUTH_SOCK" && test "$SSH_AUTH_SOCK" != "$HOME/.1password/agent.sock"'
+  IdentityAgent SSH_AUTH_SOCK
+
 Host *
   IdentityAgent ~/.1password/agent.sock
 {{- end }}
