@@ -16,13 +16,38 @@ Read the `## Tasks` section of the repo's root `CLAUDE.md` first. On Gitea, put 
 
 1. Read the issue's title, state and labels. If it's closed, ask before going on.
 2. Name the branch as the Branching section of `~/.claude/CLAUDE.md` says: `<type>/<issue>-<descriptive-summary>`, with the type picked from the issue's label.
-3. Run `bash ~/.claude/skills/worktree/worktree.sh new <issue> <branch>`. It fetches origin, then reuses the issue's worktree wherever it is, or a branch that already exists for the issue, before making a new branch from origin's default branch at `.claude/worktrees/task-<issue>`. If the issue's worktree is registered but its folder is missing, it stops and says so. It keeps `.claude/worktrees/` out of `git status`, copies the git-ignored files `.worktreeinclude` lists, and prints the worktree's path last.
+3. Run `bash ~/.claude/skills/worktree/worktree.sh new <issue> <branch>`. It fetches origin, then reuses the issue's worktree wherever it is, or a branch that already exists for the issue, before making a new branch from origin's default branch at `.claude/worktrees/task-<issue>`. If the issue's worktree is registered but its folder is missing, it stops and says so. It keeps `.claude/worktrees/` out of `git status`, copies the git-ignored files `.worktreeinclude` matches, and prints the worktree's path last.
 4. Report the path, the branch, anything reused or copied, and the next step: within about half a minute the worktree appears in Workbench's sidebar under the repo's project, labelled `<branch>`; open a Claude tab on it there and run `/task <issue>`. On a machine without Workbench, start Claude in the worktree's folder instead.
 
 ## `/worktree <name> <branch>`
 
 For work without an issue. Skip steps 1 and 2, and pass the name instead of an issue number: the worktree goes to `.claude/worktrees/<name>`. Step 4's next step is the Claude tab alone, since there's no issue for `/task`.
 
+## Workbench's button
+
+The other way to start a task is Workbench's own button, which makes a branch and a worktree and opens a Claude tab in it, followed by `/task <issue>` in that tab. Workbench neither fetches nor reads `.worktreeinclude`, so `/task` makes up for both by running `worktree.sh prepare` in the worktree. It:
+
+1. fetches origin
+2. fast-forwards the branch to the base `new` uses, but only when the branch has no commits of its own and nothing is uncommitted; otherwise it says why it left the branch where it is
+3. copies the `.worktreeinclude` files that are missing, as `new` does
+
+It never overwrites a file, and right after `new` it has nothing to do. In a repo whose hand-off is local, Workbench may start from a local default branch with merges that aren't pushed yet; `prepare` leaves such a branch alone and says so.
+
+What the button doesn't do:
+
+- **Name the branch for the issue.** It suggests `feat/` plus the first four words of the description, whatever the issue's label, and `/task` doesn't rename it, since Workbench knows the worktree by its branch.
+- **Wait for `/task`.** The description is also the new tab's first prompt, so it has to be something safe for Claude to act on, such as `Wait for /task 12`.
+- **Pick up earlier work.** It makes a new branch even when the issue already has one. `/worktree <issue>` reuses it.
+- **Put the worktree where `clean` looks.** It goes beside the repo, at `<repo>.worktrees/<branch with / turned into ->`, unless Workbench's settings say otherwise. Workbench deletes it after its PR merges, when nothing would be lost. After a local merge, removing it from Workbench is up to the user.
+
+## `.worktreeinclude`
+
+It follows Claude Code, which reads the same file when it makes a worktree (`claude -w`):
+
+- Its lines are gitignore rules: a bare name matches at any depth, a leading `/` anchors to the repo's root, a trailing `/` takes a folder's files, and `!` excludes.
+- Only git-ignored files are copied, never a tracked one, and one by one: a file already in the worktree is kept, and symlinks are skipped, as is a file that would land behind one.
+- In a wholly ignored folder, such as `node_modules/`, a bare name matches nothing. A line has to match the folder or lead into it, like `cache/` or `secrets/*.env`. Once one does, every line applies to that folder's files.
+
 ## `/worktree list` and `/worktree clean`
 
-`list` shows each worktree with its PR, status, size and verdict. `clean` without `--yes` is a dry run: show the user what it would remove, and run it with `--yes` once they agree, adding `--keep <path>` for each worktree they want spared, with the path as `clean` showed it. It removes a worktree and its branch only when the branch is merged (its PR merged with the same head commit, or the head merged into the base branch with `--no-ff`), nothing is uncommitted, and no process has files open inside it. Report what was removed.
+`list` shows each worktree with its PR, status, size and verdict. `clean` without `--yes` is a dry run: show the user what it would remove, and run it with `--yes` once they agree, adding `--keep <path>` for each worktree they want spared, with the path as `clean` showed it. It removes a worktree and its branch only when the branch is merged (its PR merged with the same head commit, or the head merged into the base branch with `--no-ff`), nothing is uncommitted, and no process has files open inside it. It keeps every worktree outside `.claude/worktrees/`, Workbench's included. Report what was removed.

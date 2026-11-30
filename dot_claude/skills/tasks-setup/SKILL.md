@@ -24,7 +24,7 @@ This session stays in the folder it started in: reach the worktree with absolute
    Then:
    - Move an owner-tier runbook to `.claude/<tier>-checks.md` and name it in the Owner tier field. It replaces `/task`'s generic owner-tier steps, so keep its order, check format and PR section, and write its PR steps forge-neutral ("open the PR as a draft").
    - `git rm` the project skill directories.
-   - Remove a project worktree script when the shared `worktree.sh` does what it does, and list the git-ignored files it copied in `.worktreeinclude` under the comment `# Git-ignored files that /worktree copies into a new worktree, one path or glob per line.` When the shared script can't do the job (several repos, another layout), keep the script and say in `CLAUDE.md` how worktrees are made.
+   - Remove a project worktree script when the shared `worktree.sh` does what it does, and list the git-ignored files it copied in `.worktreeinclude` under the comment `# Git-ignored files that /worktree and /task copy into a worktree, one gitignore rule per line.` (`~/.claude/skills/worktree/SKILL.md` has the matching rules). When the shared script can't do the job (several repos, another layout), keep the script and say in `CLAUDE.md` how worktrees are made.
    - Sessions now start inside their worktree, so remove rules written for sessions that entered one with `EnterWorktree`, and comments that explain code by those rules. Remove lines that repeat `~/.claude/CLAUDE.md`. Keep the repo's own public-repo rules: `public.md` applies them on top of its own.
 
    Done when every line of the old copies is moved, dropped as shared process, or listed for the user.

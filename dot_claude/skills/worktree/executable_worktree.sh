@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One worktree per task under <primary checkout>/.claude/worktrees/, made from any checkout so no session has to move.
-# Usage: worktree.sh new <issue|name> <branch> | list | clean [--yes] [--keep <path>]...
+# Usage: worktree.sh new <issue|name> <branch> | prepare | list | clean [--yes] [--keep <path>]...
 # The forge and repo come from origin, the base from origin/HEAD. Overrides: WORKTREE_FORGE (github|gitea),
 # WORKTREE_REPO (owner/repo), WORKTREE_BASE (e.g. origin/develop), TEA_LOGIN (tea login for Gitea).
 # A PR doesn't exist when a worktree is created, so worktrees are named by issue and matched to PRs by branch.
@@ -42,23 +42,78 @@ ensure_ignored() {
   fi
 }
 
-# Copies the git-ignored files that .worktreeinclude names (paths or globs, one per line) into a new worktree.
-copy_included() {
-  local dest="$1" list="$primary/.worktreeinclude" pattern source rel IFS=$'\n'
+ignored() { git -C "$primary" --literal-pathspecs ls-files -z --others --ignored --exclude-standard "$@"; }
+
+# Filters NUL-separated paths by the rules in <dir>, an empty repo, so the checkout's own .gitignore files can't interfere.
+matching() { git -C "$1" -c core.excludesFile=/dev/null check-ignore -z --stdin || [[ $? -eq 1 ]]; }
+
+# Claude Code's test for listing a wholly ignored folder: a line goes into it, or may once its wildcard is expanded.
+# Only these folders are listed, so a bare name such as .env neither walks node_modules nor copies from it.
+line_enters() {
+  local folder="$1" line literal
+  while IFS= read -r line || [[ -n $line ]]; do
+    line="${line#/}"
+    literal="${line%%[*?[]*}"
+    if [[ $line == "$folder"* ]]; then return 0; fi
+    if [[ -n $literal && $literal != "$line" && $folder == "$literal"* ]]; then return 0; fi
+  done <"$2"
+  return 1
+}
+
+# The git-ignored files that .worktreeinclude matches by gitignore rules, NUL-separated.
+included_files() {
+  local list="$primary/.worktreeinclude" work entry
   [[ -f $list ]] || return 0
-  while IFS= read -r pattern || [[ -n $pattern ]]; do
-    pattern="${pattern%/}"
-    [[ -z $pattern || $pattern == \#* ]] && continue
-    for source in "$primary"/$pattern; do
-      [[ -e $source ]] || continue
-      rel="${source#"$primary"/}"
-      git -C "$primary" check-ignore -q -- "$rel" || continue
-      [[ -e $dest/$rel ]] && continue
-      mkdir -p "$(dirname "$dest/$rel")"
-      cp -Rp "$source" "$dest/$rel"
+  work="$(mktemp -d)"
+  git init --quiet --template= "$work/rules"
+  mkdir -p "$work/rules/.git/info"
+  cp "$list" "$work/rules/.git/info/exclude"
+  : >"$work/files"
+  : >"$work/enter"
+  : >"$work/rest"
+  ignored --directory >"$work/listed"
+  while IFS= read -r -d '' entry; do
+    if [[ $entry != */ ]]; then printf '%s\0' "$entry" >>"$work/files"
+    elif line_enters "$entry" "$work/rules/.git/info/exclude"; then printf '%s\0' "$entry" >>"$work/enter"
+    else printf '%s\0' "$entry" >>"$work/rest"
+    fi
+  done <"$work/listed"
+  matching "$work/rules" <"$work/rest" >>"$work/enter"
+  while IFS= read -r -d '' entry; do
+    ignored -- "$entry" >>"$work/files"
+  done <"$work/enter"
+  matching "$work/rules" <"$work/files"
+  rm -rf "$work"
+}
+
+behind_symlink() {
+  local path="$1" rest="$2"
+  while [[ $rest == */* ]]; do
+    path+="/${rest%%/*}"
+    rest="${rest#*/}"
+    if [[ -L $path ]]; then return 0; fi
+  done
+  return 1
+}
+
+copy_included() {
+  local dest="$1" rel
+  included_files | while IFS= read -r -d '' rel; do
+    if [[ ! -f $primary/$rel || -L $primary/$rel || -e $dest/$rel || -L $dest/$rel ]]; then continue; fi
+    if behind_symlink "$dest" "$rel"; then
+      echo "Skipped $rel: it's behind a symlink in the worktree" >&2
+    elif mkdir -p "$(dirname "$dest/$rel")" && cp -p "$primary/$rel" "$dest/$rel"; then
       echo "Copied $rel" >&2
-    done
-  done <"$list"
+    else
+      echo "Couldn't copy $rel" >&2
+    fi
+  done
+}
+
+# What a worktree needs beyond its checkout, however it was made. Prints its path last.
+set_up() {
+  copy_included "$1"
+  echo "$1"
 }
 
 cmd_new() {
@@ -97,8 +152,51 @@ cmd_new() {
     git worktree add --quiet --no-track -b "$branch" "$path" "$base"
   fi
 
-  copy_included "$path"
-  echo "$path"
+  set_up "$path"
+}
+
+# Moves a fresh branch to the base. A branch with commits of its own, merged or not, stays where it is: clean matches a
+# merged branch by its head.
+fast_forward() {
+  local path="$1" branch ahead behind own
+  branch="$(git -C "$path" branch --show-current)"
+  if [[ -z $branch ]]; then echo "Not fast-forwarded: detached HEAD" >&2; return; fi
+  if [[ -n $(git -C "$path" status --porcelain) ]]; then
+    echo "Left $branch where it is: uncommitted changes" >&2
+    return
+  fi
+
+  load_merged_heads
+  ahead="$(git -C "$path" rev-list --count "$base..HEAD")"
+  behind="$(git -C "$path" rev-list --count "HEAD..$base")"
+  own="$(git -C "$path" rev-list --count HEAD --not "${main_refs[@]}")"
+  if [[ $ahead -eq 0 && $behind -eq 0 ]]; then
+    echo "$branch is level with $base" >&2
+  elif [[ $own -gt 0 ]]; then
+    echo "Left $branch where it is: $own commit(s) of its own" >&2
+  elif grep -qx "$(git -C "$path" rev-parse HEAD)" <<<"$merged_heads"; then
+    echo "Left $branch where it is: already merged into ${base#origin/}" >&2
+  elif [[ $ahead -gt 0 ]]; then
+    echo "Left $branch where it is: it starts from local ${base#origin/}, $ahead commit(s) ahead of $base" >&2
+  elif git -C "$path" merge --quiet --ff-only --no-overwrite-ignore "$base" >&2; then
+    echo "Fast-forwarded $branch to $base, $behind commit(s)" >&2
+  else
+    echo "Left $branch where it is: git couldn't fast-forward it to $base" >&2
+  fi
+}
+
+cmd_prepare() {
+  [[ $# -eq 0 ]] || die "usage: prepare"
+  local path
+  if [[ $(git rev-parse --path-format=absolute --git-dir) == "$(git rev-parse --path-format=absolute --git-common-dir)" ]]; then
+    die "prepare runs in a task's worktree, and this is the primary checkout"
+  fi
+  path="$(git rev-parse --show-toplevel)"
+
+  git -C "$primary" fetch --quiet origin
+  echo "Fetched origin" >&2
+  fast_forward "$path"
+  set_up "$path"
 }
 
 # One TSV row per PR: number, OPEN|CLOSED|MERGED, head branch, head commit.
@@ -118,14 +216,18 @@ pr_rows() {
   done
 }
 
+# Heads merged with --no-ff are the non-first parents of merge commits on the base, locally or on origin.
+load_merged_heads() {
+  main_refs=("$base")
+  if git show-ref --quiet --verify "refs/heads/${base#origin/}"; then main_refs+=("${base#origin/}"); fi
+  merged_heads="$(git rev-list --merges --parents "${main_refs[@]}" | cut -d' ' -f3- | tr ' ' '\n')"
+}
+
 load_remote_state() {
   git -C "$primary" fetch --quiet origin
   remote_heads="$(git ls-remote --heads origin)" || die "can't read origin"
   prs="$(pr_rows)" || die "can't read PRs from $FORGE ($REPO)"
-  # Heads merged with --no-ff are the non-first parents of merge commits on the base, locally or on origin.
-  local main_refs=("$base")
-  if git show-ref --quiet --verify "refs/heads/${base#origin/}"; then main_refs+=("${base#origin/}"); fi
-  merged_heads="$(git rev-list --merges --parents "${main_refs[@]}" | cut -d' ' -f3- | tr ' ' '\n')"
+  load_merged_heads
   open_files="$(lsof -n -P -Fpcn 2>/dev/null | awk '
     /^p/ { pid = substr($0, 2) }
     /^c/ { cmd = substr($0, 2) }
@@ -278,7 +380,8 @@ cmd_clean() {
 
 case "${1:-}" in
   new) shift; cmd_new "$@" ;;
+  prepare) shift; cmd_prepare "$@" ;;
   list) cmd_list ;;
   clean) shift; cmd_clean "$@" ;;
-  *) die "usage: new <issue|name> <branch> | list | clean [--yes] [--keep <path>]..." ;;
+  *) die "usage: new <issue|name> <branch> | prepare | list | clean [--yes] [--keep <path>]..." ;;
 esac
