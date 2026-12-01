@@ -1,6 +1,7 @@
 README.md
 CLAUDE.md
 IMPROVEMENTS.md
+tests
 
 *.txt
 
@@ -23,8 +24,15 @@ IMPROVEMENTS.md
 .chezmoiscripts/linux/**
 {{ end }}
 
+# Encrypted with the owner's key, so it only lands where that key is.
+{{ if not (stat (joinPath .chezmoi.homeDir ".config" "chezmoi" "key.txt")) }}
+.ssh/config.d
+{{ end }}
+
 {{ if .isWork }}
 .claude
+# A managed file would replace the work one outright.
+.ssh/config
 # Needs sudo, which a work Mac may not give.
 .chezmoiscripts/darwin/*launchd-user-path*
 {{ end }}

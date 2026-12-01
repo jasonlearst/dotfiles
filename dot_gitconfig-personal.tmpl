@@ -1,0 +1,5 @@
+{{- if get . "personalEmail" -}}
+[user]
+	name = {{ .personalUser }}
+	email = {{ .personalEmail }}
+{{ end -}}
