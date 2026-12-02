@@ -1,6 +1,7 @@
 #!/bin/bash
 # tea keeps its logins under $XDG_CONFIG_HOME/tea, so point that at the agent folder.
 AI="${AGENT_IDENTITY_DIR:-$HOME/.agent-identity}"
+# shellcheck source=../lib/real-command
 . "$AI/lib/real-command"
 real_command tea || exit
 XDG_CONFIG_HOME="$AI/xdg" exec "$real" "$@"

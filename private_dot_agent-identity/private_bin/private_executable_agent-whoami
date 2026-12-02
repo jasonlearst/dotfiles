@@ -174,7 +174,7 @@ else
   if [ -z "$cfg_tok" ]; then
     fail "gh config: $hosts has no placeholder token, so plain gh falls back to the personal keychain token"
   else
-    # shellcheck disable=SC1091
+    # shellcheck source=../lib/real-command
     . "$AI/lib/real-command"
     if ! real_command gh 2>/dev/null; then
       warn "gh isn't installed outside the shims, so plain gh can't be checked"

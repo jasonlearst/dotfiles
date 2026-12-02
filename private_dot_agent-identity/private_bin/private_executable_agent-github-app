@@ -181,7 +181,7 @@ run_gh() {
   if [ "${1:-}" = auth ] && [ "${2:-}" = status ]; then
     case " $* " in *" --active "*|*" -a "*) ;; *) set -- "$@" --active ;; esac
   fi
-  # shellcheck disable=SC1091
+  # shellcheck source=../lib/real-command
   . "$AI/lib/real-command"
   real_command gh || exit
   exec "$real" "$@"

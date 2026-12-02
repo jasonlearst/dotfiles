@@ -1,11 +1,13 @@
 # ~/.bash_profile
 # Source .profile for PATH and environment
 if [ -f ~/.profile ]; then
+    # shellcheck source=.profile
     . ~/.profile
 fi
 
 # Source .bashrc for interactive features
 if [ -f ~/.bashrc ]; then
+    # shellcheck source=/dev/null # the machine's own
     . ~/.bashrc
 fi
 
