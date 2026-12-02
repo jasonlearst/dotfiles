@@ -1,6 +1,6 @@
 # dotfiles
 
-The chezmoi source for the owner's dotfiles, applied on macOS, Linux and WSL, on personal and work machines. `README.md` covers installing; `IMPROVEMENTS.md` is the backlog.
+The chezmoi source for the owner's dotfiles, applied on macOS, Linux and WSL, on personal and work machines. `README.md` covers installing, and the backlog is the repo's GitHub issues.
 
 ## Tasks
 
@@ -18,7 +18,7 @@ The facts `/file-issue`, `/worktree` and `/task` need about this repo. The proce
 - **Owner tier:** anything seen only in a live app or on another machine. Tag those criteria `[owner]` and name the machine. No runbook.
   - On this Mac: the shell prompt, abbreviations and keybindings, tmux, nvim and vim, Ghostty, macOS defaults, and `run_onchange_` scripts (which install packages). The owner applies the branch's targets with `chezmoi -S <worktree> apply <target>…`, then opens a new shell or app. That leaves the home dir ahead of `main` until the merge; `chezmoi apply <target>…` from `main` puts it back if the branch is dropped.
   - On Linux, WSL or a work machine: `./check` renders for each, so only behaviour seen live is left. The owner clones the PR's branch there, `git clone -b <branch> https://github.com/jasonlearst/dotfiles.git <dir>`, and runs `chezmoi -S <dir> apply <target>…`; `chezmoi apply <target>…` puts it back.
-- **Docs:** `IMPROVEMENTS.md`, ticking an item a task finishes; `README.md`, when installing or bootstrapping changes; a skill's `SKILL.md` under `dot_claude/skills/`, when its script's behaviour changes.
+- **Docs:** `README.md`, when installing or bootstrapping changes; a skill's `SKILL.md` under `dot_claude/skills/`, when its script's behaviour changes.
 
 ### Working in a chezmoi source
 
@@ -29,5 +29,3 @@ The facts `/file-issue`, `/worktree` and `/task` need about this repo. The proce
 ### Filing issues
 
 - Note the machine: its OS, and `chezmoi data --format json | jq '{isWork, isWSL}'`.
-- Check `IMPROVEMENTS.md`. An idea already there is filed from its entry, which has the context, files and approach.
-- Then replace that entry's body with a link to the issue, keeping its heading: `Filed as https://github.com/jasonlearst/dotfiles/issues/<n>.` The primary checkout stays untouched, so make the edit with `bash ~/.claude/skills/worktree/worktree.sh new backlog-links docs/link-backlog-to-issues`, which reuses that worktree until it merges. Commit and push it there, and open its PR unless one is already open.

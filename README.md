@@ -30,6 +30,18 @@ On a work machine, `init` also asks for your personal git name and email, which 
 
 On a personal Mac with Homebrew, the first apply also asks for your password once, to put Homebrew on the PATH of apps opened from the Dock (git hooks that Workbench or Fork run, like git-lfs's, need it). Restart the Mac afterwards. An apply that can't ask, with no terminal, says so and leaves it to the next apply.
 
+### A machine with dotfiles of its own
+
+An apply replaces every file the repo manages, such as `~/.profile` or `~/.tmux.conf`, with the repo's copy. On a machine whose own copies hold anything worth keeping, run the install command without `--apply`, and look at `chezmoi diff` before the first apply, as chezmoi's [multiple machines guide](https://www.chezmoi.io/quick-start/#using-chezmoi-across-multiple-machines) describes. The install puts chezmoi in `~/.local/bin`, which may not be on the PATH yet.
+
+Of what's worth keeping:
+
+- Shell settings for that machine alone go in `~/.profile.local`, which `~/.profile` reads and chezmoi doesn't manage.
+- Anything every machine should have goes into the repo from a machine that can push to it.
+- Host names and addresses go in the encrypted hosts file ([Personal hosts](#personal-hosts)), never in a plaintext file: the repo is public.
+
+A machine that starts receiving a file it already has, because the file was added to the repo or a `.chezmoiignore` change stopped skipping it there, gets the same replacement on its next `chezmoi update`, which pulls and applies in one step. Pull first and look at the diff, as in [pull the latest changes without applying them](https://www.chezmoi.io/user-guide/daily-operations/#pull-the-latest-changes-from-your-repo-and-see-what-would-change-without-actually-applying-the-changes).
+
 ### Personal hosts
 
 The ssh config's personal hosts are encrypted with [age](https://www.chezmoi.io/user-guide/encryption/age/) in `private_dot_ssh/private_config.d/`. A machine without the key skips them and applies cleanly, so servers and work machines never get them. The key is kept in 1Password, as the document `chezmoi age key`. On a machine you sit at, fetch it once and apply:
