@@ -30,6 +30,21 @@ On a work machine, `init` also asks for your personal git name and email, which 
 
 On a personal Mac with Homebrew, the first apply also asks for your password once, to put Homebrew on the PATH of apps opened from the Dock (git hooks that Workbench or Fork run, like git-lfs's, need it). Restart the Mac afterwards. An apply that can't ask, with no terminal, says so and leaves it to the next apply.
 
+### A machine with dotfiles of its own
+
+The one-line install applies at once, and an apply replaces every file the repo manages, such as `~/.profile` or `~/.tmux.conf`, with the repo's copy. On a machine whose own copies hold anything worth keeping, a server with a distro's `.profile` for one, initialize without applying and look first. The install puts chezmoi in `~/.local/bin`, which may not be on the PATH yet:
+
+```sh
+sh -c "$(curl -fsLS get.chezmoi.io/lb)" -- init https://github.com/jasonlearst/dotfiles.git
+~/.local/bin/chezmoi diff                      # what an apply would change
+~/.local/bin/chezmoi apply --dry-run --verbose
+~/.local/bin/chezmoi apply
+```
+
+Before applying, move what's worth keeping: into the repo if every machine should have it (`chezmoi merge <file>` opens a three-way merge), or into `~/.profile.local` if it belongs to that machine alone. `~/.profile` reads that file last, and chezmoi leaves it alone.
+
+The same goes for a file newly added to the repo with `chezmoi add`: on every other machine, check `chezmoi diff <file>` before its next `chezmoi update`.
+
 ### Personal hosts
 
 The ssh config's personal hosts are encrypted with [age](https://www.chezmoi.io/user-guide/encryption/age/) in `private_dot_ssh/private_config.d/`. A machine without the key skips them and applies cleanly, so servers and work machines never get them. The key is kept in 1Password, as the document `chezmoi age key`. On a machine you sit at, fetch it once and apply:
