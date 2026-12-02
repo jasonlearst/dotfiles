@@ -28,16 +28,28 @@ printf '%sagent-setup%s for %s\n\n' "$B" "$N" "$HOST"
 chmod 700 "$AI" "$AI"/ssh "$AI"/github-app "$AI"/github-app/cache "$AI"/railway "$AI"/xdg "$AI"/xdg/tea "$AI"/gcloud "$AI"/gnupg
 [ -e "$AI/ssh/known_hosts" ] || (umask 077; : > "$AI/ssh/known_hosts")
 
-if [ ! -f "$KEY" ]; then
-  ssh-keygen -q -t ed25519 -N "" -C "agent@$HOST $(date +%F)" -f "$KEY" </dev/null
-  done_ "created SSH key $KEY"
+others=""
+for k in "$AI"/ssh/id_ed25519_agent_*; do
+  case $k in *.pub | "$KEY") ;; *) [ -f "$k" ] && others="$others ${k##*/}" ;; esac
+done
+if [ ! -f "$KEY" ] && [ -n "$others" ]; then
+  keep=${others# }; keep=${keep%% *}; keep=${keep#id_ed25519_agent_}
+  todo "no SSH key made: activate names $KEY, but $AI/ssh already holds:$others" \
+    "to keep the key servers already know: chezmoi edit-config, set agentHost = \"$keep\"," \
+    "then chezmoi apply ~/.agent-identity and re-run agent-setup" \
+    "to start a new key instead, move the old one out of $AI/ssh and re-run agent-setup"
+else
+  if [ ! -f "$KEY" ]; then
+    ssh-keygen -q -t ed25519 -N "" -C "agent@$HOST $(date +%F)" -f "$KEY" </dev/null
+    done_ "created SSH key $KEY"
+  fi
+  chmod 600 "$KEY" "$KEY.pub"
+  FP=$(ssh-keygen -lf "$KEY.pub" | awk '{print $2}')
+  done_ "SSH key $FP"
+  note "if not done yet, add it to Gitea's jasonlearst-agent account, titled \"agent-identity $HOST ($(date -r "$KEY" +%F))\"" \
+    "from your own terminal: tea api -X POST /admin/users/jasonlearst-agent/keys -f title=\"agent-identity $HOST ($(date -r "$KEY" +%F))\" -f key=\"\$(cat $KEY.pub)\" -F read_only=false" \
+    "and to any server the agent should reach"
 fi
-chmod 600 "$KEY" "$KEY.pub"
-FP=$(ssh-keygen -lf "$KEY.pub" | awk '{print $2}')
-done_ "SSH key $FP"
-note "if not done yet, add it to Gitea's jasonlearst-agent account, titled \"agent-identity $HOST ($(date -r "$KEY" +%F))\"" \
-  "from your own terminal: tea api -X POST /admin/users/jasonlearst-agent/keys -f title=\"agent-identity $HOST ($(date -r "$KEY" +%F))\" -f key=\"\$(cat $KEY.pub)\" -F read_only=false" \
-  "and to any server the agent should reach"
 
 if [ ! -e "$AI/local.env" ]; then
   (umask 077; cat > "$AI/local.env" <<'EOF'

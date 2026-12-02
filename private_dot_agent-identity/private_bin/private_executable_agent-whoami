@@ -21,6 +21,7 @@ warn()    { printf '  %swarn%s  %s\n' "$Y" "$N" "$*"; }
 note()    { printf '        %s\n' "$*"; }
 section() { printf '\n%s%s%s\n' "$B" "$*" "$N"; }
 in_ai()   { case "$1" in "$AI"/*) return 0 ;; *) return 1 ;; esac; }
+# shellcheck disable=SC2088 # a literal ~/, as config files write it
 expand()  { case "$1" in "~/"*) printf '%s\n' "$HOME/${1#\~/}" ;; *) printf '%s\n' "$1" ;; esac; }
 
 personal_name=$(git config --file "$HOME/.gitconfig" user.name 2>/dev/null)
@@ -50,6 +51,15 @@ if [ -n "${SSH_AUTH_SOCK+x}" ]; then fail "SSH_AUTH_SOCK is set ($SSH_AUTH_SOCK)
 [ -z "${SSH_AGENT_PID:-}" ] || fail "SSH_AGENT_PID is set ($SSH_AGENT_PID)"
 ssh_bin=$(command -v ssh)
 if [ "$ssh_bin" = "$AI/shims/ssh" ]; then ok "ssh runs $ssh_bin"; else fail "ssh runs $ssh_bin, which reads ~/.ssh/config and the 1Password agent"; fi
+if [ -z "${AGENT_SSH_KEY:-}" ]; then
+  fail "AGENT_SSH_KEY is unset"
+elif [ ! -f "$AGENT_SSH_KEY" ]; then
+  fail "key $AGENT_SSH_KEY doesn't exist, so ssh and git have no key to offer (agent-setup says why)"
+elif ! in_ai "$AGENT_SSH_KEY"; then
+  fail "key $AGENT_SSH_KEY is outside $AI"
+else
+  ok "key: $AGENT_SSH_KEY"
+fi
 git_ssh=${GIT_SSH_COMMAND:-$(git config core.sshCommand 2>/dev/null)}
 git_ssh=${git_ssh:-ssh}
 note "git runs: $git_ssh"
@@ -62,7 +72,9 @@ check_ssh() {  # label host via
   agent=$(printf '%s\n' "$out" | awk '$1=="identityagent"{print $2}')
   only=$(printf '%s\n' "$out" | awk '$1=="identitiesonly"{print $2}')
   for f in $files; do
-    if in_ai "$f"; then
+    if in_ai "$f" && [ ! -f "$f" ]; then
+      fail "$label: $f doesn't exist, so there's no key to offer"; bad=1
+    elif in_ai "$f"; then
       desc="$desc ${f##*/} ($(ssh-keygen -lf "$f.pub" 2>/dev/null | awk '{print $2}'))"
     else
       fail "$label: would offer $f"; bad=1
@@ -173,7 +185,7 @@ else
   if [ -z "$cfg_tok" ]; then
     fail "gh config: $hosts has no placeholder token, so plain gh falls back to the personal keychain token"
   else
-    # shellcheck disable=SC1091
+    # shellcheck source=../lib/real-command
     . "$AI/lib/real-command"
     if ! real_command gh 2>/dev/null; then
       warn "gh isn't installed outside the shims, so plain gh can't be checked"
@@ -245,6 +257,7 @@ else
   uc=$(npm config get userconfig 2>/dev/null)
   if in_ai "$uc"; then ok "npm userconfig (pnpm and yarn use it too): $uc"; else fail "npm userconfig: ${uc:-unknown} (the personal one)"; fi
 fi
+# shellcheck disable=SC2088 # a message
 [ ! -e "$HOME/.npmrc" ] || warn "~/.npmrc exists, and bun may read it even here"
 
 section "Docker"

@@ -1,0 +1,8 @@
+{{- /* The agent identity's SSH key file name, from the agentHost `chezmoi init` stores once per Mac. */ -}}
+{{- if not (hasKey . "agentHost") -}}
+{{-   fail "agentHost isn't in chezmoi's data yet: run chezmoi init, which asks for the name of this Mac's agent SSH key" -}}
+{{- end -}}
+{{- if not (regexMatch "^[A-Za-z0-9._-]+$" .agentHost) -}}
+{{-   fail (printf "agentHost %q can hold only letters, digits, dots, dashes and underscores: change it with chezmoi edit-config" .agentHost) -}}
+{{- end -}}
+id_ed25519_agent_{{ .agentHost -}}

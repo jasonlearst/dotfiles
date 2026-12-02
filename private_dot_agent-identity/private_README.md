@@ -24,16 +24,19 @@ and exits 1 with `FAIL` lines if anything resolves to your identity.
 ## After a cd
 
 direnv sets and restores whatever a `.envrc` touched, PATH and tokens included,
-so a `cd` into or out of such a repo can undo the identity. In zsh, `activate`
+so loading or unloading one can undo the identity. The direnv line comes from
+`~/.claude/hooks/direnv-env.sh` and is pasted after `activate`. It loads the
+`.envrc` of the folder a command starts in and re-applies `activate` after it,
+and registers itself to do the same after each `cd`. The script runs at
+session start, a resume included, and leaves exactly one copy of the line in
+the session's env files, replacing any older one. In zsh, `activate` also
 registers the `chpwd` hook `_agent_identity_chpwd`, which re-applies the whole
-file after every `cd`. The direnv line comes from `~/.claude/hooks/direnv-env.sh`
-and is pasted after `activate`, so the hook runs whatever is registered after it
-first, and moves itself last. It costs under 1 ms per `cd`, plus one extra
-`direnv export` (about 6 ms) on a command's first `cd`.
+file after every `cd`; it runs whatever is registered after it first, and moves
+itself last. Each re-apply takes about 1 ms: one at a command's start, two per
+`cd`, plus one extra `direnv export` (about 6 ms) on a command's first `cd`.
 
-bash and sh have no such hook. `cd -q` skips hooks, direnv's included. And a
-command that *starts* in a direnv repo whose `.envrc` wasn't loaded before
-`activate` still gets that `.envrc` over the identity until it `cd`s.
+bash and sh have no `chpwd` hooks, so only a command's start is covered there.
+`cd -q` skips hooks, direnv's included.
 
 A shell started inside a session puts the identity back by itself: zsh through
 the files in `zsh/`, a login bash or sh through the last lines of `~/.profile`
@@ -41,13 +44,15 @@ and `~/.bash_profile`, and fish through the last block of `config.fish`. They
 need to, because a login shell rebuilds PATH with the system folders first,
 and `config.fish` sets `SSH_AUTH_SOCK`.
 
-Check it with `activate.test.zsh`, which uses throwaway folders only.
+Check it with `activate.test.zsh`, which works in throwaway folders. With no
+arguments it checks this `activate` and `~/.claude/hooks/direnv-env.sh`; to
+check other copies, such as a branch's, pass both.
 
 ## What's in here
 
 ```
 activate              the identity itself (env vars), sourced by everything below
-activate.test.zsh     checks that activate survives cd under direnv
+activate.test.zsh     checks that activate and the direnv line keep the identity under direnv
 bin/agent-run         run a command under the identity           (on PATH via ~/.local/bin)
 bin/agent-whoami      check a shell                              (on PATH via ~/.local/bin)
 bin/agent-setup       create this machine's credentials; list what's left
@@ -65,7 +70,8 @@ shims/                on PATH only in agent sessions:
   op                    refuses unless OP_SERVICE_ACCOUNT_TOKEN is set
 owner-shims/          on PATH only inside as-owner: ssh scp sftp op as you, logged
   op                    stops first if macOS hides 1Password's app data
-ssh/                  config; per machine: id_ed25519_agent_<host>{,.pub}, known_hosts
+ssh/                  config; per machine: id_ed25519_agent_<agentHost>{,.pub} (see
+                      "chezmoi and new machines"), known_hosts
 git/config            GIT_CONFIG_GLOBAL; author and default email from chezmoi data
                       (agentName, agentEmail; `chezmoi init` asks for them); aliases
                       and lfs shared with ~/.gitconfig
@@ -219,8 +225,9 @@ security boundary.
 ## Giving the agent access
 
 - **SSH key** (servers; each machine's key is already on Gitea's
-  jasonlearst-agent account): add `ssh/id_ed25519_agent_<host>.pub`. Your
-  machine inventory (see "If a machine is lost") has each key's fingerprint.
+  jasonlearst-agent account): add `ssh/id_ed25519_agent_<agentHost>.pub`.
+  Your machine inventory (see "If a machine is lost") has each key's
+  fingerprint.
 - **GitHub**: through the app; don't run `gh auth login` as the agent. Change
   repos or permissions at Settings → Applications → Installed GitHub Apps →
   jasonlearst-agent → Configure (and in Delvelop's org settings). The app is
@@ -259,8 +266,22 @@ security boundary.
 The dotfiles repo manages everything here except the per-machine files marked
 above: the SSH key, `known_hosts`, the GitHub App key, the Railway token, the
 tea login and `local.env`. Those never leave their machine, and its
-`.chezmoiignore` keeps them out of the source. `activate`, `ssh/config` and
-`git/config` take the hostname from chezmoi, so each machine uses its own key.
+`.chezmoiignore` keeps them out of the source.
+
+Each machine uses its own key, `ssh/id_ed25519_agent_<agentHost>`, which
+`activate`, `ssh/config` and `git/config` name. `chezmoi init` asks for
+`agentHost` once per Mac and keeps the answer. It offers the name of the key
+already in `ssh/` when there's exactly one, and the hostname otherwise. It
+doesn't follow the hostname afterwards: with no HostName set (`scutil --get
+HostName`), macOS takes the name the network hands out, and the files would
+name a key that isn't there. If they ever do, `agent-whoami` fails and names
+the file, and `agent-setup` names the key it found instead of making a second
+one.
+
+To rename the key, move both of its files in `ssh/` to the new name, set
+`agentHost` to match with `chezmoi edit-config`, and run `chezmoi apply
+~/.agent-identity`. Servers keep accepting it, since the key itself hasn't
+changed; only its comment and its title on Gitea keep the old name.
 
 On a new machine, `chezmoi apply` creates the folder and runs `agent-setup`,
 which makes the SSH key and lists the rest (each step names its credential

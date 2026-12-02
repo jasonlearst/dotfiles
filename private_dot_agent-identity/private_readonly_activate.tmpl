@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Agent identity. Source from zsh or bash to put the current shell on it:
 #   . ~/.agent-identity/activate
 # agent-run sources it for you. Claude Code pastes this file's text ahead of
@@ -18,7 +19,7 @@ eval "unset $AGENT_IDENTITY_UNSET"
 [ -r "$HOME/.config/op-refs.env" ] && . "$HOME/.config/op-refs.env"
 
 export AGENT_IDENTITY=1 AGENT_IDENTITY_DIR
-export AGENT_SSH_KEY="$_ai/ssh/id_ed25519_agent_{{ .chezmoi.hostname }}"
+export AGENT_SSH_KEY="$_ai/ssh/{{ includeTemplate "agent-ssh-key" . }}"
 export GIT_SSH_COMMAND="/usr/bin/ssh -F '$_ai/ssh/config' -i '$AGENT_SSH_KEY' -o IdentitiesOnly=yes -o IdentityAgent=none"
 
 export GIT_CONFIG_GLOBAL="$_ai/git/config"

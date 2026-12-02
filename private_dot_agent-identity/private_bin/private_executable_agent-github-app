@@ -59,7 +59,8 @@ api() {  # METHOD PATH BEARER
 }
 
 installation_id() {  # OWNER
-  local f="$CACHE/$(lower "$1").installation" id json
+  local f id json
+  f="$CACHE/$(lower "$1").installation"
   if [ -s "$f" ]; then cat "$f"; return; fi
   # Asked for separately, so a request that failed isn't reported as "not installed".
   json=$(api GET "/app/installations?per_page=100" "$(jwt)") || die "couldn't list the app's installations; the request's error is above"
@@ -180,7 +181,7 @@ run_gh() {
   if [ "${1:-}" = auth ] && [ "${2:-}" = status ]; then
     case " $* " in *" --active "*|*" -a "*) ;; *) set -- "$@" --active ;; esac
   fi
-  # shellcheck disable=SC1091
+  # shellcheck source=../lib/real-command
   . "$AI/lib/real-command"
   real_command gh || exit
   exec "$real" "$@"

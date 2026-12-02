@@ -12,6 +12,7 @@
 
 AI="${AGENT_IDENTITY_DIR:-$HOME/.agent-identity}"
 
+# shellcheck source=../lib/real-command
 . "$AI/lib/real-command"
 real_command git || exit
 

@@ -105,7 +105,7 @@ if [[ $(grep -c '^/.claude/worktrees/$' .git/info/exclude) == 1 ]]; then echo "o
 age_agent() { touch -t 202001010000 "$(git -C "$1" rev-parse --absolute-git-dir)/commondir"; }
 agent() { git worktree add --quiet -b "worktree-agent-$1" ".claude/worktrees/agent-$1" origin/main; echo "$PWD/.claude/worktrees/agent-$1"; }
 stale="$(agent stale)"; age_agent "$stale"
-fresh="$(agent fresh)"
+agent fresh >/dev/null
 ahead="$(agent ahead)"; age_agent "$ahead"; commit_in "$ahead" work
 pushed="$(agent pushed)"; age_agent "$pushed"; git -C "$pushed" push --quiet origin HEAD
 git worktree add --quiet -b chore/elsewhere "$tmp/elsewhere" origin/main

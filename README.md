@@ -24,7 +24,7 @@ Run `tmux` and install plugins with `prefix + I` (capital i, as in in Install)
 Run `nvim` and install plugins with `:Lazy sync`
 Run `vim` and install plugins with `:PlugInstall`
 
-On a personal Mac, `init` also asks for the AI agent's git name and email, and the apply sets up its identity in `~/.agent-identity` and runs `agent-setup`, which creates the machine's SSH key and lists the credentials still to create in a browser. Run `agent-setup` again until it reports nothing left; `~/.agent-identity/README.md` explains the rest.
+On a personal Mac, `init` also asks for the AI agent's git name and email, and the name of the machine's agent SSH key (it offers the key already in `~/.agent-identity/ssh/`, or the hostname). The apply sets up the agent's identity in `~/.agent-identity` and runs `agent-setup`, which creates the machine's SSH key and lists the credentials still to create in a browser. Run `agent-setup` again until it reports nothing left; `~/.agent-identity/README.md` explains the rest. On a Mac set up before the key-name question existed, run `chezmoi update --init`: until `init` has asked it, chezmoi stops at `~/.agent-identity/activate` with "run chezmoi init".
 
 On a work machine, `init` also asks for your personal git name and email, which git uses for this repo only (it needs git 2.36 or later; older versions ignore the rule without saying so). `~/.ssh/config` isn't managed there, so the work one stays as it is. A machine set up before these questions existed gets them from `chezmoi init`, not from `chezmoi update`.
 
@@ -68,8 +68,9 @@ If you have any ideas for improvement feel free to contribute!
 1. Fork it!
 2. Create your feature branch: `git checkout -b my-new-feature`
 3. Commit your changes: `git commit -am 'Add some feature'`
-4. Push to the branch: `git push origin my-new-feature`
-5. Submit a pull request :D
+4. Run `./check`, which renders the dotfiles for each kind of machine and runs the tests. The pull request runs it again on Linux and macOS.
+5. Push to the branch: `git push origin my-new-feature`
+6. Submit a pull request :D
 
 ## Credits
 
