@@ -61,6 +61,11 @@ check "init, one key on disk: its name" '"old"' "$(agent_host false mac-a '')"
 check "init, two keys on disk: the hostname" '"mac-a"' "$(agent_host false mac-a '')"
 rm "$ai/ssh/id_ed25519_agent_other"
 
+if [[ $(uname -s) != Darwin ]]; then
+  echo "skip agent-setup and agent-whoami: the agent identity is only installed on macOS"
+  exit "$status"
+fi
+
 # A shell put on the agent identity the way Claude Code is, from the files chezmoi would write for agentHost=new.
 render() { cz false mac-a ',"agentHost":"new"' execute-template <"$src/private_dot_agent-identity/$1.tmpl" >"$ai/$2"; }
 mkdir -p "$ai/git" "$ai/bin" "$ai/shims"
@@ -82,11 +87,16 @@ check "agent-setup, a key under another name: says how to keep it" yes "$(has 'a
 mv "$ai/ssh/id_ed25519_agent_old" "$ai/ssh/id_ed25519_agent_new"
 mv "$ai/ssh/id_ed25519_agent_old.pub" "$ai/ssh/id_ed25519_agent_new.pub"
 out=$(as_agent "$ai/bin/agent-setup")
-check "agent-setup, the key renamed to agentHost: uses it" no "$(has 'no SSH key made|created SSH key' "$out")"
+check "agent-setup, the key renamed to agentHost: makes none" no "$(has 'no SSH key made|created SSH key' "$out")"
+check "agent-setup, the key renamed to agentHost: reports it" yes "$(has 'ok +SSH key SHA256:' "$out")"
 
 missing="FAIL .*$ai/ssh/id_ed25519_agent_new doesn't exist"
 out=$(as_agent "$ai/bin/agent-whoami" github.com)
 check "agent-whoami, key present: no FAIL about it" no "$(has "$missing" "$out")"
+check "agent-whoami, key present: reports it" yes "$(has "ok +key: $ai/ssh/id_ed25519_agent_new\$" "$out")"
+: >"$tmp/personal-key"
+out=$(as_agent env AGENT_SSH_KEY="$tmp/personal-key" "$ai/bin/agent-whoami" github.com)
+check "agent-whoami, a key outside the agent identity: fails" yes "$(has "FAIL  key $tmp/personal-key is outside $ai" "$out")"
 mv "$ai/ssh/id_ed25519_agent_new" "$tmp/moved-away"
 out=$(as_agent "$ai/bin/agent-whoami" github.com)
 check "agent-whoami, key moved away: AGENT_SSH_KEY fails" yes "$(has "FAIL  key $ai/ssh/id_ed25519_agent_new doesn't exist" "$out")"

@@ -16,7 +16,6 @@ The facts `/file-issue`, `/worktree` and `/task` need about this repo. The proce
      - Syntax: `fish --no-execute <file>` for fish, `bash -n` or `sh -n` for shell, as the shebang says. Render a template first: `chezmoi -S "$PWD" execute-template < <file>.tmpl | fish --no-execute`. Linux templates read `.chezmoi.osRelease` and don't render on macOS; read those, and leave them to the owner tier.
      - When the ssh config, `dot_gitconfig*`, `.chezmoi.toml.tmpl` or `.chezmoiignore` changes: `tests/private-details.test.sh`, a few seconds, in a throwaway home.
      - When `.chezmoi.toml.tmpl`, `.chezmoiignore` or `.chezmoiscripts/` changes: `tests/tailscale-and-editor.test.sh`, a few seconds, in a throwaway home.
-     - When `.chezmoi.toml.tmpl`, `.chezmoitemplates/agent-ssh-key`, or the agent identity's `activate`, `ssh/config`, `git/config`, `agent-setup` or `agent-whoami` changes: `tests/agent-ssh-key.test.sh`, a few seconds, in a throwaway home.
      - When `dot_claude/skills/worktree/` changes, its test (under a minute). It needs the scripts under their target names:
        ```sh
        d=$(mktemp -d)

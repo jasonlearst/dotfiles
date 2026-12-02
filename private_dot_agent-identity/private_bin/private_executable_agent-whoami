@@ -54,6 +54,8 @@ if [ -z "${AGENT_SSH_KEY:-}" ]; then
   fail "AGENT_SSH_KEY is unset"
 elif [ ! -f "$AGENT_SSH_KEY" ]; then
   fail "key $AGENT_SSH_KEY doesn't exist, so ssh and git have no key to offer (agent-setup says why)"
+elif ! in_ai "$AGENT_SSH_KEY"; then
+  fail "key $AGENT_SSH_KEY is outside $AI"
 else
   ok "key: $AGENT_SSH_KEY"
 fi
