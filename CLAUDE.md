@@ -30,4 +30,4 @@ The facts `/file-issue`, `/worktree` and `/task` need about this repo. The proce
 
 - Note the machine: its OS, and `chezmoi data --format json | jq '{isWork, isWSL}'`.
 - Check `IMPROVEMENTS.md`. An idea already there is filed from its entry, which has the context, files and approach.
-- Then replace that entry's body with a link to the issue, keeping its heading: `Filed as https://github.com/jasonlearst/dotfiles/issues/<n>.` The primary checkout stays untouched, so make the edit with `bash ~/.claude/skills/worktree/worktree.sh new backlog-links docs/link-backlog-to-issues`, which reuses that worktree until it merges, commit it there, and tell the user the branch is waiting to merge.
+- Then replace that entry's body with a link to the issue, keeping its heading: `Filed as https://github.com/jasonlearst/dotfiles/issues/<n>.` The primary checkout stays untouched, so make the edit with `bash ~/.claude/skills/worktree/worktree.sh new backlog-links docs/link-backlog-to-issues`, which reuses that worktree until it merges. Commit and push it there, and open its PR unless one is already open.
