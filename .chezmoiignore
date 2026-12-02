@@ -62,7 +62,8 @@ tests
 .agent-identity/docker/contexts
 .agent-identity/.DS_Store
 
-# ~/.claude: only CLAUDE.md and the skills/ folders added by name are tracked.
+# ~/.claude: only CLAUDE.md, hooks/direnv-env.sh, settings.json's shared entries
+# (modify_settings.json) and the skills/ folders added by name are tracked.
 # Everything else is machine-local, churny, or private (transcripts, sessions,
 # tokens) and must never sync. chezmoi only manages files you explicitly `chezmoi add`, so these
 # are belt-and-suspenders against an accidental wholesale `chezmoi add ~/.claude`.

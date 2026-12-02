@@ -24,16 +24,17 @@ and exits 1 with `FAIL` lines if anything resolves to your identity.
 ## After a cd
 
 direnv sets and restores whatever a `.envrc` touched, PATH and tokens included,
-so a `cd` into or out of such a repo can undo the identity. In zsh, `activate`
+so loading or unloading one can undo the identity. The direnv line comes from
+`~/.claude/hooks/direnv-env.sh` and is pasted after `activate`. It loads the
+`.envrc` of the folder a command starts in and re-applies `activate` after it,
+and registers itself to do the same after each `cd`. In zsh, `activate` also
 registers the `chpwd` hook `_agent_identity_chpwd`, which re-applies the whole
-file after every `cd`. The direnv line comes from `~/.claude/hooks/direnv-env.sh`
-and is pasted after `activate`, so the hook runs whatever is registered after it
-first, and moves itself last. It costs under 1 ms per `cd`, plus one extra
-`direnv export` (about 6 ms) on a command's first `cd`.
+file after every `cd`; it runs whatever is registered after it first, and moves
+itself last. Each re-apply takes about 1 ms: one at a command's start, two per
+`cd`, plus one extra `direnv export` (about 6 ms) on a command's first `cd`.
 
-bash and sh have no such hook. `cd -q` skips hooks, direnv's included. And a
-command that *starts* in a direnv repo whose `.envrc` wasn't loaded before
-`activate` still gets that `.envrc` over the identity until it `cd`s.
+bash and sh have no `chpwd` hooks, so only a command's start is covered there.
+`cd -q` skips hooks, direnv's included.
 
 A shell started inside a session puts the identity back by itself: zsh through
 the files in `zsh/`, a login bash or sh through the last lines of `~/.profile`
@@ -47,7 +48,7 @@ Check it with `activate.test.zsh`, which uses throwaway folders only.
 
 ```
 activate              the identity itself (env vars), sourced by everything below
-activate.test.zsh     checks that activate survives cd under direnv
+activate.test.zsh     checks that activate and the direnv line keep the identity under direnv
 bin/agent-run         run a command under the identity           (on PATH via ~/.local/bin)
 bin/agent-whoami      check a shell                              (on PATH via ~/.local/bin)
 bin/agent-setup       create this machine's credentials; list what's left
