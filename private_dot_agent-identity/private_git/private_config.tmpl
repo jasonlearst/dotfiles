@@ -6,7 +6,7 @@
 	email = {{ .agentEmail }}
 {{ includeTemplate "gitconfig-common" . }}
 [core]
-	sshCommand = /usr/bin/ssh -F '{{ .chezmoi.homeDir }}/.agent-identity/ssh/config' -i '{{ .chezmoi.homeDir }}/.agent-identity/ssh/id_ed25519_agent_{{ .chezmoi.hostname }}' -o IdentitiesOnly=yes -o IdentityAgent=none
+	sshCommand = /usr/bin/ssh -F '{{ .chezmoi.homeDir }}/.agent-identity/ssh/config' -i '{{ .chezmoi.homeDir }}/.agent-identity/ssh/{{ includeTemplate "agent-ssh-key" . }}' -o IdentitiesOnly=yes -o IdentityAgent=none
 [credential]
 	helper = 
 [commit]

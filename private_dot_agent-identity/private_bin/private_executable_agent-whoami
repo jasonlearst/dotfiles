@@ -50,6 +50,15 @@ if [ -n "${SSH_AUTH_SOCK+x}" ]; then fail "SSH_AUTH_SOCK is set ($SSH_AUTH_SOCK)
 [ -z "${SSH_AGENT_PID:-}" ] || fail "SSH_AGENT_PID is set ($SSH_AGENT_PID)"
 ssh_bin=$(command -v ssh)
 if [ "$ssh_bin" = "$AI/shims/ssh" ]; then ok "ssh runs $ssh_bin"; else fail "ssh runs $ssh_bin, which reads ~/.ssh/config and the 1Password agent"; fi
+if [ -z "${AGENT_SSH_KEY:-}" ]; then
+  fail "AGENT_SSH_KEY is unset"
+elif [ ! -f "$AGENT_SSH_KEY" ]; then
+  fail "key $AGENT_SSH_KEY doesn't exist, so ssh and git have no key to offer (agent-setup says why)"
+elif ! in_ai "$AGENT_SSH_KEY"; then
+  fail "key $AGENT_SSH_KEY is outside $AI"
+else
+  ok "key: $AGENT_SSH_KEY"
+fi
 git_ssh=${GIT_SSH_COMMAND:-$(git config core.sshCommand 2>/dev/null)}
 git_ssh=${git_ssh:-ssh}
 note "git runs: $git_ssh"
@@ -62,7 +71,9 @@ check_ssh() {  # label host via
   agent=$(printf '%s\n' "$out" | awk '$1=="identityagent"{print $2}')
   only=$(printf '%s\n' "$out" | awk '$1=="identitiesonly"{print $2}')
   for f in $files; do
-    if in_ai "$f"; then
+    if in_ai "$f" && [ ! -f "$f" ]; then
+      fail "$label: $f doesn't exist, so there's no key to offer"; bad=1
+    elif in_ai "$f"; then
       desc="$desc ${f##*/} ($(ssh-keygen -lf "$f.pub" 2>/dev/null | awk '{print $2}'))"
     else
       fail "$label: would offer $f"; bad=1
