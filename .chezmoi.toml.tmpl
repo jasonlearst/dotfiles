@@ -10,6 +10,14 @@
 {{-   $agentEmail = promptStringOnce . "agentEmail" "What is the AI agent's git email address" -}}
 {{- end -}}
 
+{{- /* A work machine commits to this repo as its owner: see dot_gitconfig.tmpl. */ -}}
+{{- $personalUser := "" -}}
+{{- $personalEmail := "" -}}
+{{- if $isWork -}}
+{{-   $personalUser = promptStringOnce . "personalUser" "What is your personal git username" -}}
+{{-   $personalEmail = promptStringOnce . "personalEmail" "What is your personal git email address" -}}
+{{- end -}}
+
 {{- /*
   isWSL: derived from kernel.osrelease. Stored once at init time. If you ever
   WSL-ify a non-WSL Linux box (or vice-versa), re-run `chezmoi init` to refresh.
@@ -21,6 +29,11 @@
 {{-   end -}}
 {{- end -}}
 
+encryption = "age"
+[age]
+    identity = {{ joinPath .chezmoi.homeDir ".config" "chezmoi" "key.txt" | quote }}
+    recipient = "age1nwvsnpcgy25whs9hn3xv0kltzaluv9lc7mfh5kr69qtu6erfrssqk2qjks"
+
 [data]
     email = {{ $email | quote }}
     user = {{ $user | quote }}
@@ -29,6 +42,10 @@
 {{- if $agentEmail }}
     agentName = {{ $agentName | quote }}
     agentEmail = {{ $agentEmail | quote }}
+{{- end }}
+{{- if $personalEmail }}
+    personalUser = {{ $personalUser | quote }}
+    personalEmail = {{ $personalEmail | quote }}
 {{- end }}
 {{ if (or (eq .chezmoi.os "linux") (eq .chezmoi.os "darwin")) }}
 [edit]

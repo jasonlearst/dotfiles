@@ -1,6 +1,12 @@
 [user]
 	name = {{ .user }}
 	email = {{ .email }}
+{{- if get . "personalEmail" }}
+{{- range list "**/jasonlearst/dotfiles" "**/jasonlearst/dotfiles.git" "*:jasonlearst/dotfiles" "*:jasonlearst/dotfiles.git" }}
+[includeIf "hasconfig:remote.*.url:{{ . }}"]
+	path = ~/.gitconfig-personal
+{{- end }}
+{{- end }}
 {{ includeTemplate "gitconfig-common" . }}
 {{- if .isWSL }}
 [core]

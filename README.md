@@ -26,7 +26,21 @@ Run `vim` and install plugins with `:PlugInstall`
 
 On a personal Mac, `init` also asks for the AI agent's git name and email, and the apply sets up its identity in `~/.agent-identity` and runs `agent-setup`, which creates the machine's SSH key and lists the credentials still to create in a browser. Run `agent-setup` again until it reports nothing left; `~/.agent-identity/README.md` explains the rest.
 
+On a work machine, `init` also asks for your personal git name and email, which git uses for this repo only (it needs git 2.36 or later; older versions ignore the rule without saying so). `~/.ssh/config` isn't managed there, so the work one stays as it is. A machine set up before these questions existed gets them from `chezmoi init`, not from `chezmoi update`.
+
 On a personal Mac with Homebrew, the first apply also asks for your password once, to put Homebrew on the PATH of apps opened from the Dock (git hooks that Workbench or Fork run, like git-lfs's, need it). Restart the Mac afterwards. An apply that can't ask, with no terminal, says so and leaves it to the next apply.
+
+### Personal hosts
+
+The ssh config's personal hosts are encrypted with [age](https://www.chezmoi.io/user-guide/encryption/age/) in `private_dot_ssh/private_config.d/`. A machine without the key skips them and applies cleanly, so servers and work machines never get them. The key is kept in 1Password, as the document `chezmoi age key`. On a machine you sit at, fetch it once and apply:
+
+```sh
+mkdir -p ~/.config/chezmoi && op document get "chezmoi age key" --out-file ~/.config/chezmoi/key.txt && chezmoi apply
+```
+
+On a machine set up before the hosts were encrypted, run `chezmoi init` first: until it has, chezmoi stops with "encryption not configured".
+
+The key was made once, for the dotfiles alone, with `chezmoi age-keygen -o ~/.config/chezmoi/key.txt`. Its public half is the `recipient` in `.chezmoi.toml.tmpl`. Don't run that where `key.txt` exists: it replaces the key without asking, and what was encrypted to the old one can then only be read with the copy in 1Password. Edit the hosts with `chezmoi edit ~/.ssh/config.d/hosts`.
 
 ## Usage
 

@@ -31,7 +31,7 @@ Other distros currently print a "skipping" notice.
 ### [ ] Split Brewfile into common / darwin / work
 Filed as https://github.com/jasonlearst/dotfiles/issues/16.
 
-### [ ] Wire `.isWork` into gitconfig email
+### [x] Wire `.isWork` into gitconfig email
 Filed as https://github.com/jasonlearst/dotfiles/issues/22.
 
 ### [ ] Add `.has1Password` flag (or similar) for ssh-config gating
