@@ -12,15 +12,15 @@ Before step 1, read the `## Tasks` section of the repo's root `CLAUDE.md` (forge
 
 ## 1. Worktree
 
-The session must be in a worktree that isn't another task's. `/worktree` makes it at `.claude/worktrees/task-$ARGUMENTS`, or reuses one the branch already has elsewhere; Workbench's button makes it beside the repo, on a branch that may not carry the issue number. Stop here in any of these:
+The session must be in a worktree that isn't another task's. The `worktree` command makes it at `.claude/worktrees/task-$ARGUMENTS`, or reuses one the branch already has elsewhere; Workbench's button makes it beside the repo, on a branch that may not carry the issue number. Stop here in any of these:
 
 - the primary checkout, the first path `git worktree list` prints
 - `.claude/worktrees/task-<m>`, where `<m>` isn't `$ARGUMENTS`
 - a branch named for another issue: `git branch --show-current` prints `<type>/<m>-...`, where `<m>` isn't `$ARGUMENTS`
 
-There, tell the user to run `/worktree $ARGUMENTS` in the project's main tab, then open a Claude tab on the worktree, which Workbench lists under the repo's project by its branch, and run `/task $ARGUMENTS` there. A session stays in the folder it started in, so that every tab in Workbench matches the folder it works on.
+There, tell the user to make the worktree, with `worktree $ARGUMENTS` in a terminal tab or `! worktree $ARGUMENTS` in the project's main Claude tab unless the repo's `CLAUDE.md` says how its worktrees are made, then open a Claude tab on it, which Workbench lists under the repo's project by its branch, and run `/task $ARGUMENTS` there. A session stays in the folder it started in, so that every tab in Workbench matches the folder it works on.
 
-Then run `bash ~/.claude/skills/worktree/worktree.sh prepare` in the worktree, with `WORKTREE_BASE=origin/<base>` in front when the Tasks section names a Base. It fetches origin, fast-forwards a branch with no commits of its own and nothing uncommitted, copies the `.worktreeinclude` files that are missing, and says what it did. Pass that on, including why it left a branch where it is. If it fails, stop and say so.
+Then run `worktree prepare` in the worktree, adding `--base <base>` when the Tasks section names a Base. It fetches origin, fast-forwards a branch with no commits of its own and nothing uncommitted, copies the `.worktreeinclude` files that are missing, and says what it did. Pass that on, including why it left a branch where it is. If it fails, stop and say so.
 
 When the branch doesn't match `*/$ARGUMENTS-*` and `prepare` reports commits of its own, a merged branch, uncommitted changes or a detached HEAD, ask the user whether this is the task's worktree before going on.
 
@@ -58,9 +58,9 @@ The Tasks section's hand-off is a PR unless it says local. With a PR hand-off, r
 
 The worktree stays after the hand-off: the user may test it, and review fixes may follow. Say what removes it once the work is merged:
 
-- `/worktree clean`, for a worktree under `.claude/worktrees/`
+- `worktree clean`, for a worktree under `.claude/worktrees/`
 - Workbench, for one it made, after the PR merges
-- `/worktree clean` again, for one Workbench made in a repo whose hand-off is local: it asks Workbench to remove it, which works once the merge is pushed
+- `worktree clean` again, for one Workbench made in a repo whose hand-off is local: it asks Workbench to remove it, which works once the merge is pushed
 
 With a local hand-off, commit, then report the branch, what changed, the verification, the follow-ups, the worktree's path and what removes it. No PR will carry the issue, so the last commit's message does: end it with `Closes #$ARGUMENTS` when every criterion is observed, and the push after the merge closes the issue. End it with `Refs #$ARGUMENTS` while an owner check is pending, and the issue stays open with the `## <tier> pending` comment on it. The branch stays unpushed until the user asks for the merge; skip the steps below.
 

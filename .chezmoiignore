@@ -30,6 +30,8 @@ tests
 
 {{ if .isWork }}
 .claude
+# Serves the /task workflow in ~/.claude, and takes any forge but github.com for Gitea.
+.local/bin/worktree
 .config/fish/completions/tailscale.fish
 # A managed file would replace the work one outright.
 .ssh/config
