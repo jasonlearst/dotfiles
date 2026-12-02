@@ -15,6 +15,7 @@ The facts `/file-issue`, `/worktree` and `/task` need about this repo. The proce
      - `chezmoi -S "$PWD" diff <target>…` for each target the change touches, such as `~/.config/fish/config.fish`, shows what applying the branch would change. `chezmoi diff <target>…` without `-S` shows the same for `main`; compare the two so drift already on this Mac isn't taken for the branch's change.
      - Syntax: `fish --no-execute <file>` for fish, `bash -n` or `sh -n` for shell, as the shebang says. Render a template first: `chezmoi -S "$PWD" execute-template < <file>.tmpl | fish --no-execute`. Linux templates read `.chezmoi.osRelease` and don't render on macOS; read those, and leave them to the owner tier.
      - When the ssh config, `dot_gitconfig*`, `.chezmoi.toml.tmpl` or `.chezmoiignore` changes: `tests/private-details.test.sh`, a few seconds, in a throwaway home.
+     - When `.chezmoi.toml.tmpl`, `.chezmoiignore` or `.chezmoiscripts/` changes: `tests/tailscale-and-editor.test.sh`, a few seconds, in a throwaway home.
      - When `dot_claude/skills/worktree/` changes, its test (under a minute). It needs the scripts under their target names:
        ```sh
        d=$(mktemp -d)
