@@ -21,13 +21,13 @@ jobs:
           # A test reads the commit that first shipped a file.
           fetch-depth: 0
           persist-credentials: false
-      - name: Install the shells and shellcheck
+      - name: Install the shells and linters
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
             sudo apt-get update
             sudo apt-get install -y fish zsh shellcheck
           else
-            brew install fish shellcheck
+            brew install fish shellcheck actionlint
           fi
       - name: Install chezmoi
         run: |
