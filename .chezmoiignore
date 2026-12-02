@@ -15,7 +15,6 @@ tests
 .homebrew
 .config/1Password/**
 .config/fish/functions/tailscale.fish
-.config/fish/compleations/tailscale.fish
 .Brewfile
 .1password/**
 {{ end }}
@@ -31,10 +30,13 @@ tests
 
 {{ if .isWork }}
 .claude
+.config/fish/completions/tailscale.fish
 # A managed file would replace the work one outright.
 .ssh/config
 # Needs sudo, which a work Mac may not give.
 .chezmoiscripts/darwin/*launchd-user-path*
+{{ else }}
+.chezmoiscripts/*remove-tailscale-completion*
 {{ end }}
 
 # The agent identity is for personal Macs where agents run. Its per-machine

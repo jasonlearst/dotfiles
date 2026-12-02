@@ -126,12 +126,10 @@ how they feel, keep or revert.
 **Path:** `/Users/jason/.local/share/chezmoi/.claude/` (0 entries)
 **Approach:** Delete it, or populate with intended content.
 
-### [ ] Regenerate tailscale completion via run_onchange
-**File:** `dot_config/private_fish/completions/tailscale.fish` (230 lines of
-generated cobra output)
-**Approach:** Drop the static file and add a chezmoi script that runs
-`tailscale completion fish > ~/.config/fish/completions/tailscale.fish`
-when tailscale is installed (similar pattern to chezmoi.fish.tmpl).
+### [x] Regenerate tailscale completion via run_onchange
+**Closed:** not needed. The file is exactly what `tailscale completion fish`
+prints, and it asks the `tailscale` binary for completions at run time, so it
+never goes stale. Personal machines get it, work machines don't (#17).
 
 ### [ ] Templatize the macOS-only tailscale path
 **File:** `dot_config/private_fish/functions/tailscale.fish`

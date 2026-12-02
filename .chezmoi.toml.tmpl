@@ -47,7 +47,7 @@ encryption = "age"
     personalUser = {{ $personalUser | quote }}
     personalEmail = {{ $personalEmail | quote }}
 {{- end }}
-{{ if (or (eq .chezmoi.os "linux") (eq .chezmoi.os "darwin")) }}
+{{ if lookPath "code" }}
 [edit]
     command = "code"
     args = ["--wait"]
