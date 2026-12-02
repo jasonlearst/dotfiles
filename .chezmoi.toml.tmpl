@@ -21,6 +21,9 @@
 {{-     $defaultHost = first $keys -}}
 {{-   end -}}
 {{-   $agentHost = promptStringOnce . "agentHost" "What name does this Mac's agent SSH key go by" $defaultHost -}}
+{{-   if not (regexMatch "^[A-Za-z0-9._-]+$" $agentHost) -}}
+{{-     fail (printf "agentHost %q can hold only letters, digits, dots, dashes and underscores: run chezmoi init again, or fix it with chezmoi edit-config" $agentHost) -}}
+{{-   end -}}
 {{- end -}}
 
 {{- /* A work machine commits to this repo as its owner: see dot_gitconfig.tmpl. */ -}}
