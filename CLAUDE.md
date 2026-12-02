@@ -7,6 +7,7 @@ The chezmoi source for the owner's dotfiles, applied on macOS, Linux and WSL, on
 The facts `/file-issue`, `/worktree` and `/task` need about this repo. The process lives in those skills.
 
 - **Forge:** GitHub `jasonlearst/dotfiles`.
+- **Assign:** no.
 - **Visibility:** public, and so is every tracked file. Git's name and email come from chezmoi data (`.user`, `.email`, prompted by `.chezmoi.toml.tmpl`), and the ssh config's personal hosts are age-encrypted (`README.md`, Personal hosts), so no addresses or host names land in the repo. Don't name them in a plaintext file or a commit message.
 - **Labels:** `bug`, `enhancement`, `chore`.
 - **CI:** `.github/workflows/check.yml` runs `./check` on Linux and macOS for each pull request and each push to `main`.

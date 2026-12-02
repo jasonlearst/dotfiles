@@ -2,7 +2,9 @@
 
 The repo's `## Tasks` section names the forge, the repo slug and, on Gitea, the tea login. Below, `<repo>` is the slug, `<login>` the tea login, and `<base>` the Tasks section's base branch, or origin's default branch (`git symbolic-ref --short refs/remotes/origin/HEAD`, minus `origin/`) when it names none. `<owner>` is the Tasks section's owner login, or the account in `<repo>` when it names none.
 
-The agent posts under its own account, and the owner gets no notification for an issue or PR they aren't assigned to, asked to review or mentioned in. So every new issue is assigned to `<owner>`, and every PR is assigned to `<owner>` with their review requested.
+The agent posts under its own account, and unless the owner watches the repo, they get no notification for an issue or PR they aren't assigned to, asked to review or mentioned in. So every new issue is assigned to `<owner>`, and every PR is assigned to `<owner>` with their review requested.
+
+When the Tasks section says `Assign: no`, the owner isn't assigned: leave `--assignee`, `--assignees` and `--add-assignee` out of the commands below, and skip the one that sets `assignees`. A PR still requests their review.
 
 On Gitea every command passes `--login <login>`, so issues, comments and PRs come from that account. `git push` goes over SSH as that account too: Claude Code runs every command under the agent identity in `~/.agent-identity`, whose SSH key belongs to it. The account needs write access to the repo.
 

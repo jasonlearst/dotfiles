@@ -8,6 +8,7 @@ Fields, in this order. Leave out any that don't apply:
 
 - **Forge:** `GitHub <owner/repo>`, or `Gitea <owner/repo>, tea login <login>`.
 - **Owner:** only when the owner's login isn't the account in the repo slug, as with an org repo. New issues and PRs are assigned to it.
+- **Assign:** `no` when the owner follows the work in its session, so assignments only repeat it: an assignment subscribes them to every comment that follows. A PR still requests their review. Leave it out for the default, which assigns the owner every new issue and PR.
 - **Visibility:** public or private. In a public repo, issues, commit messages and PR bodies are sanitized (`public.md`).
 - **Base:** only when work targets something other than origin's default branch.
 - **Hand-off:** `local` when the owner merges branches locally instead of reviewing PRs. Leave it out for the default, a PR.
