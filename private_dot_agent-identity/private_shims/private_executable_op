@@ -5,6 +5,7 @@ if [ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ]; then
   echo "op: blocked for the agent identity. Without OP_SERVICE_ACCOUNT_TOKEN, op would open the personal 1Password vaults." >&2
   exit 1
 fi
+# shellcheck source=../lib/real-command
 . "${AGENT_IDENTITY_DIR:-$HOME/.agent-identity}/lib/real-command"
 real_command op || exit
 exec "$real" "$@"

@@ -21,6 +21,7 @@ warn()    { printf '  %swarn%s  %s\n' "$Y" "$N" "$*"; }
 note()    { printf '        %s\n' "$*"; }
 section() { printf '\n%s%s%s\n' "$B" "$*" "$N"; }
 in_ai()   { case "$1" in "$AI"/*) return 0 ;; *) return 1 ;; esac; }
+# shellcheck disable=SC2088 # a literal ~/, as config files write it
 expand()  { case "$1" in "~/"*) printf '%s\n' "$HOME/${1#\~/}" ;; *) printf '%s\n' "$1" ;; esac; }
 
 personal_name=$(git config --file "$HOME/.gitconfig" user.name 2>/dev/null)
@@ -184,7 +185,7 @@ else
   if [ -z "$cfg_tok" ]; then
     fail "gh config: $hosts has no placeholder token, so plain gh falls back to the personal keychain token"
   else
-    # shellcheck disable=SC1091
+    # shellcheck source=../lib/real-command
     . "$AI/lib/real-command"
     if ! real_command gh 2>/dev/null; then
       warn "gh isn't installed outside the shims, so plain gh can't be checked"
@@ -256,6 +257,7 @@ else
   uc=$(npm config get userconfig 2>/dev/null)
   if in_ai "$uc"; then ok "npm userconfig (pnpm and yarn use it too): $uc"; else fail "npm userconfig: ${uc:-unknown} (the personal one)"; fi
 fi
+# shellcheck disable=SC2088 # a message
 [ ! -e "$HOME/.npmrc" ] || warn "~/.npmrc exists, and bun may read it even here"
 
 section "Docker"

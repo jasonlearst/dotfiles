@@ -22,6 +22,7 @@ if [ -e "$settings" ] && ! head -c1 "$settings" >/dev/null 2>&1; then
   exit 1
 fi
 
+# shellcheck source=../lib/real-command
 . "${AGENT_IDENTITY_DIR:-$HOME/.agent-identity}/lib/real-command"
 real_command op || exit
 exec "$real" "$@"

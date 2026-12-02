@@ -19,6 +19,7 @@ PACKAGES=(
     direnv jq htop
 )
 
+# shellcheck disable=SC2194 # the template writes the release into the word
 case "{{ .chezmoi.osRelease.id | default "" }}|{{ .chezmoi.osRelease.idLike | default "" }}" in
     *ubuntu*|*debian*)
         echo "Installing packages via apt-get (sudo prompt may follow)..."
