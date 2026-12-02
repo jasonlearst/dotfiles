@@ -28,6 +28,17 @@ gh issue list --repo <repo> --state all --search "<words>"
 tea issues list --login <login> --repo <repo> --state all --keyword "<words>"
 ```
 
+## Link to lines of code
+
+Use the full SHA, put each link on its own line, and write `#L<line>` for a single line. GitHub shows the lines in place for a link into the same repo, Gitea for one into the same server when the reader can see that repo; anywhere else it's a plain link.
+
+```
+https://github.com/<repo>/blob/<sha>/<path>#L<start>-L<end>
+<html_url>/src/commit/<sha>/<path>#L<start>-L<end>
+```
+
+On Gitea, `<html_url>` is the repo's web address: `tea api --login <login> '/repos/<repo>' | jq -r .html_url`.
+
 ## File an issue
 
 ```sh
