@@ -32,12 +32,14 @@ tea issues list --login <login> --repo <repo> --state all --keyword "<words>"
 
 ## Link to lines of code
 
-Use the full SHA, put each link on its own line, and write `#L<line>` for a single line. GitHub shows the lines in place for a link into the same repo, Gitea for one into the same server when the reader can see that repo; anywhere else it's a plain link.
+Write each link inline, labelled with its `path:line`, at the full SHA, with `#L<line>` for a single line.
 
 ```
-https://github.com/<repo>/blob/<sha>/<path>#L<start>-L<end>
-<html_url>/src/commit/<sha>/<path>#L<start>-L<end>
+[`<path>:<start>-<end>`](https://github.com/<repo>/blob/<sha>/<path>#L<start>-L<end>)
+[`<path>:<start>-<end>`](<html_url>/src/commit/<sha>/<path>#L<start>-L<end>)
 ```
+
+Keep the URL inside a labelled link. A bare one on a line of its own makes GitHub expand it into a block of those lines, as Gitea does within one server, and GitHub's block doesn't wrap: a long line, such as a paragraph of Markdown, runs off its right edge.
 
 On Gitea, `<html_url>` is the repo's web address: `tea api --login <login> '/repos/<repo>' | jq -r .html_url`.
 
