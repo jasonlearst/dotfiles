@@ -39,7 +39,7 @@ Write each link inline, labelled with its `path:line`, at the full SHA, with `#L
 [`<path>:<start>-<end>`](<html_url>/src/commit/<sha>/<path>#L<start>-L<end>)
 ```
 
-Keep the URL inside a labelled link. A bare one on a line of its own makes GitHub expand it into a block of those lines, as Gitea does within one server, and GitHub's block doesn't wrap: a long line, such as a paragraph of Markdown, runs off its right edge.
+A bare URL on a line of its own makes GitHub expand it into a block of those lines, as Gitea does within one server. GitHub's block doesn't wrap, so a long line, such as a paragraph of Markdown, runs off its right edge. Use a bare URL only to embed lines on purpose; every other link keeps its label.
 
 On Gitea, `<html_url>` is the repo's web address: `tea api --login <login> '/repos/<repo>' | jq -r .html_url`.
 
