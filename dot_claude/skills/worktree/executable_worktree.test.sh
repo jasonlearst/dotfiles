@@ -63,7 +63,9 @@ EOF
 chmod +x "$tmp/bin/gh" "$tmp/bin/tea" "$tmp/bin/bench"
 
 task() { "$script" new "$1" "chore/$1-case" 2>/dev/null; }
-commit_in() { git -C "$1" commit --quiet --allow-empty -m "$2"; }
+# Empty commits on the same parent in the same second get the same SHA unless their messages differ, and a
+# branch whose head matches a merged one counts as merged.
+commit_in() { git -C "$1" commit --quiet --allow-empty -m "$2 in ${1##*/}"; }
 pr() { printf '%s\t%s\tchore/%s-case\t%s\n' "$1" "$2" "$1" "$3" >>"$pr_rows"; }
 head_of() { git -C "$1" rev-parse HEAD; }
 pushed_head() { git -C "$1" push --quiet origin HEAD; head_of "$1"; }
