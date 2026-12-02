@@ -32,18 +32,15 @@ On a personal Mac with Homebrew, the first apply also asks for your password onc
 
 ### A machine with dotfiles of its own
 
-The one-line install applies at once, and an apply replaces every file the repo manages, such as `~/.profile` or `~/.tmux.conf`, with the repo's copy. On a machine whose own copies hold anything worth keeping, a server with a distro's `.profile` for one, initialize without applying and look first. The install puts chezmoi in `~/.local/bin`, which may not be on the PATH yet:
+An apply replaces every file the repo manages, such as `~/.profile` or `~/.tmux.conf`, with the repo's copy. On a machine whose own copies hold anything worth keeping, run the install command without `--apply`, and look at `chezmoi diff` before the first apply, as chezmoi's [multiple machines guide](https://www.chezmoi.io/quick-start/#using-chezmoi-across-multiple-machines) describes. The install puts chezmoi in `~/.local/bin`, which may not be on the PATH yet.
 
-```sh
-sh -c "$(curl -fsLS get.chezmoi.io/lb)" -- init https://github.com/jasonlearst/dotfiles.git
-~/.local/bin/chezmoi diff                      # what an apply would change
-~/.local/bin/chezmoi apply --dry-run --verbose
-~/.local/bin/chezmoi apply
-```
+Of what's worth keeping:
 
-Before applying, move what's worth keeping: into the repo if every machine should have it (`chezmoi merge <file>` opens a three-way merge), or into `~/.profile.local` if it belongs to that machine alone. `~/.profile` reads that file last, and chezmoi leaves it alone.
+- Shell settings for that machine alone go in `~/.profile.local`, which `~/.profile` reads and chezmoi doesn't manage.
+- Anything every machine should have goes into the repo from a machine that can push to it.
+- Host names and addresses go in the encrypted hosts file ([Personal hosts](#personal-hosts)), never in a plaintext file: the repo is public.
 
-The same goes for a file newly added to the repo with `chezmoi add`: on every other machine, check `chezmoi diff <file>` before its next `chezmoi update`.
+A machine that starts receiving a file it already has, because the file was added to the repo or a `.chezmoiignore` change stopped skipping it there, gets the same replacement on its next `chezmoi update`, which pulls and applies in one step. Pull first and look at the diff, as in [pull the latest changes without applying them](https://www.chezmoi.io/user-guide/daily-operations/#pull-the-latest-changes-from-your-repo-and-see-what-would-change-without-actually-applying-the-changes).
 
 ### Personal hosts
 
