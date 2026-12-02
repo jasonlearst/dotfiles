@@ -70,7 +70,8 @@ shims/                on PATH only in agent sessions:
   op                    refuses unless OP_SERVICE_ACCOUNT_TOKEN is set
 owner-shims/          on PATH only inside as-owner: ssh scp sftp op as you, logged
   op                    stops first if macOS hides 1Password's app data
-ssh/                  config; per machine: id_ed25519_agent_<host>{,.pub}, known_hosts
+ssh/                  config; per machine: id_ed25519_agent_<agentHost>{,.pub} (see
+                      "chezmoi and new machines"), known_hosts
 git/config            GIT_CONFIG_GLOBAL; author and default email from chezmoi data
                       (agentName, agentEmail; `chezmoi init` asks for them); aliases
                       and lfs shared with ~/.gitconfig
@@ -224,8 +225,9 @@ security boundary.
 ## Giving the agent access
 
 - **SSH key** (servers; each machine's key is already on Gitea's
-  jasonlearst-agent account): add `ssh/id_ed25519_agent_<host>.pub`. Your
-  machine inventory (see "If a machine is lost") has each key's fingerprint.
+  jasonlearst-agent account): add `ssh/id_ed25519_agent_<agentHost>.pub`.
+  Your machine inventory (see "If a machine is lost") has each key's
+  fingerprint.
 - **GitHub**: through the app; don't run `gh auth login` as the agent. Change
   repos or permissions at Settings → Applications → Installed GitHub Apps →
   jasonlearst-agent → Configure (and in Delvelop's org settings). The app is
@@ -264,8 +266,22 @@ security boundary.
 The dotfiles repo manages everything here except the per-machine files marked
 above: the SSH key, `known_hosts`, the GitHub App key, the Railway token, the
 tea login and `local.env`. Those never leave their machine, and its
-`.chezmoiignore` keeps them out of the source. `activate`, `ssh/config` and
-`git/config` take the hostname from chezmoi, so each machine uses its own key.
+`.chezmoiignore` keeps them out of the source.
+
+Each machine uses its own key, `ssh/id_ed25519_agent_<agentHost>`, which
+`activate`, `ssh/config` and `git/config` name. `chezmoi init` asks for
+`agentHost` once per Mac and keeps the answer. It offers the name of the key
+already in `ssh/` when there's exactly one, and the hostname otherwise. It
+doesn't follow the hostname afterwards: with no HostName set (`scutil --get
+HostName`), macOS takes the name the network hands out, and the files would
+name a key that isn't there. If they ever do, `agent-whoami` fails and names
+the file, and `agent-setup` names the key it found instead of making a second
+one.
+
+To rename the key, move both of its files in `ssh/` to the new name, set
+`agentHost` to match with `chezmoi edit-config`, and run `chezmoi apply
+~/.agent-identity`. Servers keep accepting it, since the key itself hasn't
+changed; only its comment and its title on Gitea keep the old name.
 
 On a new machine, `chezmoi apply` creates the folder and runs `agent-setup`,
 which makes the SSH key and lists the rest (each step names its credential

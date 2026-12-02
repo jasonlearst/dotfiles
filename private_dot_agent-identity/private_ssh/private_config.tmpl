@@ -2,7 +2,7 @@
 # ~/.ssh/config nor /etc/ssh/ssh_config. One key, no agents, no host entries.
 
 Host *
-  IdentityFile ~/.agent-identity/ssh/id_ed25519_agent_{{ .chezmoi.hostname }}
+  IdentityFile ~/.agent-identity/ssh/{{ includeTemplate "agent-ssh-key" . }}
   IdentitiesOnly yes
   IdentityAgent none
   AddKeysToAgent no
