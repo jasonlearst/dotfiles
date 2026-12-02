@@ -1,9 +1,10 @@
 #!/bin/zsh -f
 # Checks that activate and the line direnv-env.sh adds keep the identity across
-# cd when direnv is involved, in throwaway folders: no live credentials, direnv
-# approvals or home files are used.
+# cd when direnv is involved, in throwaway folders: no live credentials or
+# direnv approvals are used. It reads two files: activate and direnv-env.sh.
 # Usage: activate.test.zsh [<rendered activate> [<direnv-env.sh>]]
-#   (defaults: the activate beside this, ~/.claude/hooks/direnv-env.sh)
+#   (defaults: the activate beside this, and the installed
+#   ~/.claude/hooks/direnv-env.sh; to test a branch, pass both)
 
 direnv=$(command -v direnv) || { print "skipped: direnv isn't installed"; exit 0; }
 activate=${1:-${0:A:h}/activate}
@@ -28,11 +29,25 @@ unset DIRENV_DIR DIRENV_DIFF DIRENV_FILE DIRENV_WATCHES
 $direnv allow $tmp/repo/.envrc
 
 failed=0
-sh -n $hook || { print -r -- "FAIL sh -n $hook"; failed=1 }
-CLAUDE_ENV_FILE=$tmp/claude.env sh $hook && CLAUDE_ENV_FILE=$tmp/claude.env sh $hook
-lines=$(wc -l <$tmp/claude.env 2>/dev/null)
-(( lines == 1 )) || { print -r -- "FAIL direnv-env.sh run twice wrote ${lines:-no} lines"; failed=1 }
-zsh -n $tmp/claude.env || { print -r -- "FAIL zsh -n on the line direnv-env.sh writes"; failed=1 }
+check() { print -r -- "FAIL $1"; failed=1 }
+sh -n $hook || check "sh -n $hook"
+# A resumed session's folder: Claude Code gives each hook its own env file, and
+# an older line sits in this hook's file and in a CwdChanged one.
+old='_claude_direnv() { eval "$(direnv export zsh 2>/dev/null)"; }; _claude_direnv; chpwd_functions+=(_claude_direnv)'
+s=$tmp/session
+mkdir -p $s
+print -r -- 'export KEEP=0' >$s/sessionstart-hook-0.sh
+print -r -- $old >$s/sessionstart-hook-1.sh
+print -rl -- 'export KEEP=1' $old >$s/cwdchanged-hook-0.sh
+CLAUDE_ENV_FILE=$s/sessionstart-hook-1.sh sh $hook && CLAUDE_ENV_FILE=$s/sessionstart-hook-1.sh sh $hook
+lines=$(cat $s/*-hook-*.sh | grep -c '_claude_direnv()')
+(( lines == 1 )) || check "run twice in a resumed session, its env files hold $lines direnv lines"
+[[ $(<$s/sessionstart-hook-1.sh) == *AGENT_IDENTITY_DIR* ]] || check "the hook's own env file lacks the current line"
+[[ $(<$s/sessionstart-hook-0.sh) == 'export KEEP=0' && $(<$s/cwdchanged-hook-0.sh) == 'export KEEP=1' ]] ||
+  check "the session's other env files hold more than their own lines"
+[[ -z $(print -l $s/*.tmp(N)) ]] || check "temporary files left in the session folder"
+cp $s/sessionstart-hook-1.sh $tmp/claude.env
+zsh -n $tmp/claude.env || check "zsh -n on the line direnv-env.sh writes"
 
 cat >$tmp/lib.zsh <<'EOF'
 fail() { print -r -- "FAIL $*"; failed=1 }

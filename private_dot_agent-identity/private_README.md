@@ -27,7 +27,9 @@ direnv sets and restores whatever a `.envrc` touched, PATH and tokens included,
 so loading or unloading one can undo the identity. The direnv line comes from
 `~/.claude/hooks/direnv-env.sh` and is pasted after `activate`. It loads the
 `.envrc` of the folder a command starts in and re-applies `activate` after it,
-and registers itself to do the same after each `cd`. In zsh, `activate` also
+and registers itself to do the same after each `cd`. The script runs at
+session start, a resume included, and leaves exactly one copy of the line in
+the session's env files, replacing any older one. In zsh, `activate` also
 registers the `chpwd` hook `_agent_identity_chpwd`, which re-applies the whole
 file after every `cd`; it runs whatever is registered after it first, and moves
 itself last. Each re-apply takes about 1 ms: one at a command's start, two per
@@ -42,7 +44,9 @@ and `~/.bash_profile`, and fish through the last block of `config.fish`. They
 need to, because a login shell rebuilds PATH with the system folders first,
 and `config.fish` sets `SSH_AUTH_SOCK`.
 
-Check it with `activate.test.zsh`, which uses throwaway folders only.
+Check it with `activate.test.zsh`, which works in throwaway folders and tests
+the installed `~/.claude/hooks/direnv-env.sh`. To test a branch's copy instead,
+pass the rendered `activate` and the script as its two arguments.
 
 ## What's in here
 

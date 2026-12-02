@@ -3,18 +3,22 @@
 # classifier doesn't block their issue and PR writes. Where ~/.agent-identity exists, also points
 # CLAUDE_ENV_FILE at it, so every Claude Code session runs as the agent, and makes Claude always
 # ask before acting as the owner: as-owner, or reaching the 1Password SSH agent or op directly.
-# Registers hooks/direnv-env.sh, which loads each command's .envrc. The rest stays machine-local.
+# Registers hooks/direnv-env.sh, which loads each command's .envrc, for SessionStart only: chezmoi
+# installs it wherever it manages this file. The rest stays machine-local.
 input="$(cat)"
 [ -n "$input" ] || input='{}'
 activate="$HOME/.agent-identity/activate"
 [ -f "$activate" ] || activate=""
 direnv_hook="$HOME/.claude/hooks/direnv-env.sh"
-[ -f "$direnv_hook" ] || direnv_hook=""
 printf '%s\n' "$input" | jq --arg activate "$activate" --arg direnv_hook "$direnv_hook" '
 def add_unique($rules): ((. // []) + $rules) | reduce .[] as $rule ([]; if index([$rule]) then . else . + [$rule] end);
 def add_hook($event; $command):
   if any(.hooks[$event][]?.hooks[]?; .command == $command) then .
   else .hooks[$event] = (.hooks[$event] // []) + [{hooks: [{type: "command", command: $command, timeout: 5}]}] end;
+def drop_hook($event; $command):
+  if .hooks[$event] == null then .
+  else .hooks[$event] |= map(.hooks |= map(select(.command != $command)) | select(.hooks != []))
+    | if .hooks[$event] == [] then del(.hooks[$event]) else . end end;
 # The first version allowed every tea api call, deletes included; take that rule back out.
 .permissions.allow |= ((. // []) - ["Bash(tea api --login claude *)"] | add_unique([
   "Bash(gh pr create *)",
@@ -37,4 +41,5 @@ def add_hook($event; $command):
         "Bash(/usr/local/bin/op *)"
       ])
   else . end
-| if $direnv_hook != "" then add_hook("SessionStart"; $direnv_hook) | add_hook("CwdChanged"; $direnv_hook) else . end'
+# Its CwdChanged copy only ran the same line a second time; take it back out.
+| add_hook("SessionStart"; $direnv_hook) | drop_hook("CwdChanged"; $direnv_hook)'
