@@ -5,9 +5,9 @@
 # Usage: ./check [<chezmoi source>]   (default: the one this is in)
 set -uo pipefail
 
-src="$(cd "${1:-$(dirname "$0")}" && pwd -P)"
-tmp="$(mktemp -d)"
-tmp="$(cd "$tmp" && pwd -P)"
+src="$(cd "${1:-$(dirname "$0")}" && pwd -P)" || exit 1
+tmp="$(mktemp -d)" || exit 1
+tmp="$(cd "$tmp" && pwd -P)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 status=0
 
@@ -27,7 +27,7 @@ if [[ $status != 0 ]]; then exit 1; fi
 
 # chezmoi's GitHub template functions get 60 requests an hour without a token, and a run makes about twenty.
 if [[ -z ${CHEZMOI_GITHUB_ACCESS_TOKEN:-}${GITHUB_ACCESS_TOKEN:-}${GITHUB_TOKEN:-} ]] && command -v gh >/dev/null; then
-  CHEZMOI_GITHUB_ACCESS_TOKEN=$(gh auth token 2>/dev/null) && export CHEZMOI_GITHUB_ACCESS_TOKEN
+  CHEZMOI_GITHUB_ACCESS_TOKEN=$(gh auth token --hostname github.com 2>/dev/null) && export CHEZMOI_GITHUB_ACCESS_TOKEN
 fi
 
 # name, os, arch, isWork, isWSL
@@ -42,13 +42,13 @@ work-linux linux amd64 true false'
 answers='"email":"owner@example.com","user":"owner","agentName":"agent","agentEmail":"agent@example.com",'
 answers+='"personalUser":"owner","personalEmail":"owner@example.org"'
 
-# facts <os> <arch> <isWSL>: what chezmoi finds on such a machine. On a Linux host the real release and kernel stay,
-# so there the Linux renders are real ones.
+# facts <os> <arch> <isWSL>: what chezmoi finds on such a machine. On a Linux host the real release stays, so there
+# the Linux renders are real ones. The kernel is always given, since it's what makes a machine WSL.
 facts() {
   local release="" kernel=""
-  if [[ $1 == linux && $(uname -s) != Linux ]]; then
-    release=',"osRelease":{"id":"ubuntu","idLike":"debian"}'
+  if [[ $1 == linux ]]; then
     kernel=6.8.0-generic
+    if [[ $(uname -s) != Linux ]]; then release=',"osRelease":{"id":"ubuntu","idLike":"debian"}'; fi
   fi
   if [[ $3 == true ]]; then kernel=5.15.167.4-microsoft-standard-WSL2; fi
   if [[ -n $kernel ]]; then kernel=",\"kernel\":{\"osrelease\":\"$kernel\"}"; fi
@@ -96,11 +96,43 @@ while read -r m os arch work wsl <&3; do
   count=$((count + 1))
 done 3<<<"$machines"
 
+# glob_re <pattern>: a regular expression for the paths a .chezmoiignore pattern ignores. As in chezmoi, * and ?
+# stop at /, ** crosses it, and a pattern that names a folder ignores what's in it.
+glob_re() {
+  local g=$1 re="" c i=0
+  while ((i < ${#g})); do
+    c=${g:i:1}
+    if [[ ${g:i:3} == '**/' ]]; then
+      re+='(.*/)?'
+      i=$((i + 2))
+    elif [[ ${g:i:2} == '**' ]]; then
+      re+='.*'
+      i=$((i + 1))
+    elif [[ $c == '*' ]]; then
+      re+='[^/]*'
+    elif [[ $c == '?' ]]; then
+      re+='[^/]'
+    elif [[ $c == '[' && ${g:i+1} == *']'* ]]; then
+      c=${g:i+1}
+      c=${c%%]*}
+      i=$((i + ${#c} + 1))
+      if [[ $c == '!'* ]]; then c="^${c#!}"; fi
+      re+="[$c]"
+    elif [[ $c == [.+\(\)\{\}\|^\$\\] ]]; then
+      re+="\\$c"
+    else
+      re+=$c
+    fi
+    i=$((i + 1))
+  done
+  echo "^$re(/.*)?\$"
+}
+
 # An entry that only some machines ignore is there to keep a target off them, so another machine must get that
 # target. A misspelt path renders without error and keeps nothing off.
 if [[ $count == "$(wc -l <<<"$machines" | tr -d ' ')" ]]; then
   for m in $rendered; do
-    grep -vE '^[[:space:]]*(#|$)' "$tmp/$m/ignore" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//' | sort -u |
+    sed -E 's/#.*//; s/^[[:space:]]+//; s/[[:space:]]+$//' "$tmp/$m/ignore" | grep -v '^$' | sort -u |
       sed "s/^/$m$tab/"
     cat "$tmp/$m/targets" >>"$tmp/targets"
   done >"$tmp/ignores"
@@ -108,10 +140,10 @@ if [[ $count == "$(wc -l <<<"$machines" | tr -d ' ')" ]]; then
   dead=0
   while IFS=$'\t' read -r pattern on; do
     pattern=${pattern#!}
+    re=$(glob_re "$pattern")
     named=no
     while IFS= read -r target; do
-      # shellcheck disable=SC2053 # the entry is a glob
-      if [[ $target == $pattern || $target == $pattern/* ]]; then
+      if [[ $target =~ $re ]]; then
         named=yes
         break
       fi
@@ -127,7 +159,7 @@ else
   skip ".chezmoiignore: not every machine rendered"
 fi
 
-# shell_of <file>: the shell a file is written for, from its shebang or else its extension
+# shell_of <file>: the shell a file is written for, from its shebang, a `shellcheck shell=` directive, or its name
 shell_of() {
   local line="" cmd="" word
   IFS= read -r line <"$1" || true
@@ -142,11 +174,16 @@ shell_of() {
       ;;
     esac
   fi
+  cmd=$(LC_ALL=C sed -nE '1,10s/^# shellcheck shell=([a-z]+).*/\1/p' "$1" | head -1)
+  if [[ -n $cmd ]]; then
+    echo "$cmd"
+    return
+  fi
   case $1 in
   *.fish) echo fish ;;
-  *.zsh) echo zsh ;;
-  *.bash) echo bash ;;
-  *.sh) echo sh ;;
+  *.zsh | */.zshrc | */.zshenv | */.zprofile | */.zlogin) echo zsh ;;
+  *.bash | */.bashrc | */.bash_profile) echo bash ;;
+  *.sh | */.profile) echo sh ;;
   esac
 }
 
@@ -187,13 +224,12 @@ done <"$tmp/files"
 if [[ $syntax_failed == 0 ]]; then ok "syntax: $checked scripts"; fi
 
 if command -v shellcheck >/dev/null; then
-  # SC2154: the agent identity's shims take $real from lib/real-command, which shellcheck can't follow.
-  # SC2194: a template that writes a value into a case statement renders a constant word.
   shellcheck_failed=0
   for shell in sh dash bash; do
     if ! grep -q "^$shell$tab" "$tmp/shellcheck"; then continue; fi
     if ! out=$(sed -n "s/^$shell$tab//p" "$tmp/shellcheck" | tr '\n' '\0' |
-      xargs -0 shellcheck --shell="$shell" --severity=warning --exclude=SC2154,SC2194 --format=gcc 2>&1); then
+      xargs -0 shellcheck --shell="$shell" --severity=warning --external-sources --source-path=SCRIPTDIR \
+        --format=gcc 2>&1); then
       shellcheck_failed=1
       fail "shellcheck ($shell)"
       sed -E "s|^$tmp/([^/]*)/render/|\1: |; s|^$src/||" <<<"$out" | indent
