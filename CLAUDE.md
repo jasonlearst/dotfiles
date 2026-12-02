@@ -23,6 +23,11 @@ The facts `/file-issue`, `/worktree` and `/task` need about this repo. The proce
        install -m 755 dot_claude/skills/worktree/executable_worktree.test.sh "$d/worktree.test.sh"
        "$d/worktree.test.sh"
        ```
+     - When `private_dot_agent-identity/private_readonly_activate.tmpl`, its test or `dot_claude/hooks/executable_direnv-env.sh` changes, the activate test (seconds), with both files from the branch:
+       ```sh
+       a=$(mktemp) && chezmoi -S "$PWD" cat ~/.agent-identity/activate >"$a"
+       zsh private_dot_agent-identity/private_executable_activate.test.zsh "$a" dot_claude/hooks/executable_direnv-env.sh
+       ```
   2. **Owner**, the owner tier.
 - **Owner tier:** anything seen only in a live app or on another machine. Tag those criteria `[owner]` and name the machine. No runbook.
   - On this Mac: the shell prompt, abbreviations and keybindings, tmux, nvim and vim, Ghostty, macOS defaults, and `run_onchange_` scripts (which install packages). The owner applies the branch's targets with `chezmoi -S <worktree> apply <target>…`, then opens a new shell or app. That leaves the home dir ahead of `main` until the merge; `chezmoi apply <target>…` from `main` puts it back if the branch is dropped.

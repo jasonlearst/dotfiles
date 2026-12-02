@@ -1,15 +1,19 @@
 #!/bin/zsh -f
 # Checks that activate and the line direnv-env.sh adds keep the identity across
 # cd when direnv is involved, in throwaway folders: no live credentials or
-# direnv approvals are used. It reads two files: activate and direnv-env.sh.
-# Usage: activate.test.zsh [<rendered activate> [<direnv-env.sh>]]
-#   (defaults: the activate beside this, and the installed
-#   ~/.claude/hooks/direnv-env.sh; to test a branch, pass both)
+# direnv approvals are used.
+# Usage: activate.test.zsh [<rendered activate> <direnv-env.sh>]
+# With no arguments, it checks the pair installed with it: the activate beside
+# it and ~/.claude/hooks/direnv-env.sh, both found from where it is. From a
+# chezmoi source neither is there, so pass both.
 
 direnv=$(command -v direnv) || { print "skipped: direnv isn't installed"; exit 0; }
 activate=${1:-${0:A:h}/activate}
+hook=${2:-${0:A:h:h}/.claude/hooks/direnv-env.sh}
+for f in $activate $hook; do
+  [[ -f $f ]] || { print -r -- "FAIL $f isn't there: pass the rendered activate and direnv-env.sh"; exit 1 }
+done
 activate=${activate:A}
-hook=${2:-$HOME/.claude/hooks/direnv-env.sh}
 hook=${hook:A}
 tmp=$(mktemp -d) && tmp=${tmp:A} || exit 1
 trap 'rm -rf "$tmp"' EXIT

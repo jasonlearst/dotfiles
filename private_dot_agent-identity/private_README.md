@@ -44,9 +44,9 @@ and `~/.bash_profile`, and fish through the last block of `config.fish`. They
 need to, because a login shell rebuilds PATH with the system folders first,
 and `config.fish` sets `SSH_AUTH_SOCK`.
 
-Check it with `activate.test.zsh`, which works in throwaway folders and tests
-the installed `~/.claude/hooks/direnv-env.sh`. To test a branch's copy instead,
-pass the rendered `activate` and the script as its two arguments.
+Check it with `activate.test.zsh`, which works in throwaway folders. With no
+arguments it checks this `activate` and `~/.claude/hooks/direnv-env.sh`; to
+check other copies, such as a branch's, pass both.
 
 ## What's in here
 
