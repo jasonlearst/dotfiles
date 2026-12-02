@@ -2,12 +2,25 @@
 {{- $user := promptStringOnce . "user" "What is your git username" -}}
 {{- $isWork := promptBoolOnce . "isWork" "Is this a work machine?" -}}
 
-{{- /* The AI agent identity's git author, on the personal Macs that get ~/.agent-identity. */ -}}
+{{- /* The AI agent identity's git author and SSH key name, on the personal Macs that get ~/.agent-identity. */ -}}
 {{- $agentName := "" -}}
 {{- $agentEmail := "" -}}
+{{- $agentHost := "" -}}
 {{- if and (eq .chezmoi.os "darwin") (not $isWork) -}}
 {{-   $agentName = promptStringOnce . "agentName" "What is the AI agent's git username" -}}
 {{-   $agentEmail = promptStringOnce . "agentEmail" "What is the AI agent's git email address" -}}
+{{- /* Not the hostname itself: with no HostName set, macOS takes the one the network hands out. */ -}}
+{{-   $keys := list -}}
+{{-   range glob (joinPath .chezmoi.homeDir ".agent-identity" "ssh" "id_ed25519_agent_*") -}}
+{{-     if not (hasSuffix ".pub" .) -}}
+{{-       $keys = append $keys (base . | trimPrefix "id_ed25519_agent_") -}}
+{{-     end -}}
+{{-   end -}}
+{{-   $defaultHost := .chezmoi.hostname -}}
+{{-   if eq (len $keys) 1 -}}
+{{-     $defaultHost = first $keys -}}
+{{-   end -}}
+{{-   $agentHost = promptStringOnce . "agentHost" "What name does this Mac's agent SSH key go by" $defaultHost -}}
 {{- end -}}
 
 {{- /* A work machine commits to this repo as its owner: see dot_gitconfig.tmpl. */ -}}
@@ -42,6 +55,9 @@ encryption = "age"
 {{- if $agentEmail }}
     agentName = {{ $agentName | quote }}
     agentEmail = {{ $agentEmail | quote }}
+{{- end }}
+{{- if $agentHost }}
+    agentHost = {{ $agentHost | quote }}
 {{- end }}
 {{- if $personalEmail }}
     personalUser = {{ $personalUser | quote }}
