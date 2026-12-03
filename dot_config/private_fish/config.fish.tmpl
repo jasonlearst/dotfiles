@@ -99,8 +99,9 @@ end
 
 # Venvs that `uv venv` makes get their own pip, so `pip install` in an activated
 # venv stays in the venv. `uv sync` and `uv run` ignore this when they make the
-# venv, so a project's first step is `uv venv`.
-set -gx UV_VENV_SEED 1
+# venv, so a project's first step is `uv venv`. Seeding needs pip from the
+# network or uv's cache; `set -Ux UV_VENV_SEED 0` turns it off on one machine.
+test -n "$UV_VENV_SEED"; or set -gx UV_VENV_SEED 1
 
 # Helpers for !! / !$ bindings set up in the is-interactive block above
 function __history_previous_command

@@ -1,5 +1,5 @@
-# ~/.profile — POSIX-shell login env. Sourced by sh/bash/dash/zsh login
-# shells. fish has its own config and does not read this.
+# ~/.profile — POSIX-shell login env. Sourced by sh, bash and dash login
+# shells. zsh login shells read ~/.zprofile instead, and fish has its own config.
 
 # Prepend ~/bin and ~/.local/bin to PATH when they exist (matches the
 # Debian/Ubuntu default; macOS has neither by default but bin/ is created
@@ -21,8 +21,9 @@ fi
 
 # Venvs that `uv venv` makes get their own pip, so `pip install` in an activated
 # venv stays in the venv. `uv sync` and `uv run` ignore this when they make the
-# venv, so a project's first step is `uv venv`.
-export UV_VENV_SEED=1
+# venv, so a project's first step is `uv venv`. Seeding needs pip from the
+# network or uv's cache; UV_VENV_SEED=0 in ~/.profile.local turns it off.
+export UV_VENV_SEED="${UV_VENV_SEED:-1}"
 
 # Source ~/.bashrc when running an interactive bash login (Debian/Ubuntu
 # default). No effect under sh/dash/zsh.
