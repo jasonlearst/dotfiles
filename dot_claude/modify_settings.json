@@ -1,8 +1,10 @@
 #!/bin/sh
 # Adds the allow rules the /file-issue and /task skills need to settings.json, so auto mode's
-# classifier doesn't block their issue and PR writes. Where ~/.agent-identity exists, also points
-# CLAUDE_ENV_FILE at it, so every Claude Code session runs as the agent, and makes Claude always
-# ask before acting as the owner: as-owner, or reaching the 1Password SSH agent or op directly.
+# classifier doesn't block their issue and PR writes. Where ~/.agent-identity exists, also adds
+# their tea rules, points CLAUDE_ENV_FILE at it, so every Claude Code session runs as the agent,
+# and makes Claude always ask before acting as the owner: as-owner, or reaching the 1Password SSH
+# agent or op directly. A tea api rule can't pin the method or the output file, since its * also
+# matches a later -X DELETE or -o <file>, so it's allowed only where tea acts as the agent.
 # Registers hooks/direnv-env.sh, which loads each command's .envrc, for SessionStart only: chezmoi
 # installs it wherever it manages this file. The rest stays machine-local.
 input="$(cat)"
@@ -31,16 +33,18 @@ def drop_hook($event; $command):
   "Bash(tea api --login claude -X PATCH /repos/*/issues/* -d @-)"
 ] | add_unique([
   "Bash(gh pr create *)",
-  "Bash(gh issue create *)",
-  "Bash(tea pulls create *)",
-  "Bash(tea issues create *)",
-  "Bash(tea api -X POST /repos/*/issues/*/comments -d @-)",
-  "Bash(tea api -X PATCH /repos/*/pulls/* *)",
-  "Bash(tea api -X POST /repos/*/pulls/*/requested_reviewers -d @-)",
-  "Bash(tea api -X PATCH /repos/*/issues/* -d @-)"
+  "Bash(gh issue create *)"
 ]))
 | if $activate != "" then
     .env.CLAUDE_ENV_FILE = $activate
+    | .permissions.allow |= add_unique([
+        "Bash(tea pulls create *)",
+        "Bash(tea issues create *)",
+        "Bash(tea api -X POST /repos/*/issues/*/comments -d @-)",
+        "Bash(tea api -X PATCH /repos/*/pulls/* *)",
+        "Bash(tea api -X POST /repos/*/pulls/*/requested_reviewers -d @-)",
+        "Bash(tea api -X PATCH /repos/*/issues/* -d @-)"
+      ])
     | .permissions.ask |= add_unique([
         "Bash(as-owner *)",
         "Bash(*/as-owner *)",

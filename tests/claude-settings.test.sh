@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Checks the allow rules dot_claude/modify_settings.json gives ~/.claude/settings.json: the tea rules match the
-# commands forges.md gives, which name no login, the rules that named the agent's login go, and a second run changes
-# nothing. Runs the script in throwaway homes, with and without the agent identity.
+# Checks the allow rules dot_claude/modify_settings.json gives ~/.claude/settings.json: the gh rules on every machine,
+# the tea rules, which name no login, only with the agent identity, the rules that named the agent's login gone, and
+# no change from a second run. Runs the script in throwaway homes, with and without the agent identity.
 # Usage: claude-settings.test.sh [<chezmoi source>]   (default: the one this is in)
 set -euo pipefail
 
@@ -18,9 +18,11 @@ fail() {
   status=1
 }
 
-wanted=(
+everywhere=(
   "Bash(gh pr create *)"
   "Bash(gh issue create *)"
+)
+agent_only=(
   "Bash(tea pulls create *)"
   "Bash(tea issues create *)"
   "Bash(tea api -X POST /repos/*/issues/*/comments -d @-)"
@@ -40,7 +42,7 @@ retired=(
 own="Bash(npm test)"
 
 jq -n --arg own "$own" '$ARGS.positional as $rules | {permissions: {allow: ([$own] + $rules)}}' \
-  --args "${wanted[0]}" "${wanted[1]}" "${retired[@]}" >"$tmp/old.json"
+  --args "${everywhere[@]}" "${retired[@]}" >"$tmp/old.json"
 
 # run <home> <input> <output>
 run() { HOME="$1" sh "$script" <"$2" >"$3"; }
@@ -53,8 +55,16 @@ mkdir -p "$tmp/plain" "$tmp/agent/.agent-identity"
 
 for machine in plain agent; do
   case $machine in
-  plain) label="without the agent identity" ;;
-  agent) label="with the agent identity" ;;
+  plain)
+    label="without the agent identity"
+    wanted=("${everywhere[@]}")
+    unwanted=("${retired[@]}" "${agent_only[@]}")
+    ;;
+  agent)
+    label="with the agent identity"
+    wanted=("${everywhere[@]}" "${agent_only[@]}")
+    unwanted=("${retired[@]}")
+    ;;
   esac
   home="$tmp/$machine"
   run "$home" "$tmp/old.json" "$home/once.json"
@@ -65,8 +75,8 @@ for machine in plain agent; do
   if [[ -z $missing ]]; then ok "$label: the skills' allow rules are added"; else fail "$label: missing$missing"; fi
 
   left=""
-  for rule in "${retired[@]}"; do if has "$home/once.json" "$rule"; then left+=" $rule"; fi; done
-  if [[ -z $left ]]; then ok "$label: the rules that named the tea login are gone"; else fail "$label: kept$left"; fi
+  for rule in "${unwanted[@]}"; do if has "$home/once.json" "$rule"; then left+=" $rule"; fi; done
+  if [[ -z $left ]]; then ok "$label: no tea rule it shouldn't have"; else fail "$label: has$left"; fi
 
   if has "$home/once.json" "$own"; then ok "$label: the owner's own rule stays"; else fail "$label: lost $own"; fi
 
@@ -84,8 +94,12 @@ for machine in plain agent; do
   fi
 done
 
-empty="$tmp/plain/empty.json"
-printf '' | HOME="$tmp/plain" sh "$script" >"$empty"
-if has "$empty" "${wanted[2]}"; then ok "no settings.json yet: the rules are added"; else fail "no settings.json yet: no rules"; fi
+empty="$tmp/agent/empty.json"
+printf '' | HOME="$tmp/agent" sh "$script" >"$empty"
+if has "$empty" "${everywhere[0]}" && has "$empty" "${agent_only[0]}"; then
+  ok "no settings.json yet: the rules are added"
+else
+  fail "no settings.json yet: rules missing"
+fi
 
 exit "$status"

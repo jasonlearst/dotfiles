@@ -2,11 +2,13 @@
 
 The repo's `## Tasks` section names the forge and the repo slug. Below, `<repo>` is the slug, and `<base>` the Tasks section's base branch, or origin's default branch (`git symbolic-ref --short refs/remotes/origin/HEAD`, minus `origin/`) when it names none. `<owner>` is the Tasks section's owner login, or the account in `<repo>` when it names none.
 
-The agent posts under its own account. An owner whose Watch on the repo is "Participating and @mentions", or who doesn't watch it, gets no notification for an issue or PR they aren't assigned to, asked to review or mentioned in. So every new issue is assigned to `<owner>`, and every PR is assigned to `<owner>` with their review requested.
+With the agent identity, the agent posts under its own account. An owner whose Watch on the repo is "Participating and @mentions", or who doesn't watch it, gets no notification for an issue or PR they aren't assigned to, asked to review or mentioned in. So every new issue is assigned to `<owner>`, and every PR is assigned to `<owner>` with their review requested.
 
 When the Tasks section says `Assign: no`, the owner isn't assigned: leave `--assignee`, `--assignees` and `--add-assignee` out of the commands below, and skip the one that sets `assignees`. A PR still requests their review, which subscribes them to its comments as an assignment would, so only issue threads go quiet.
 
-On Gitea, `tea` acts as whoever runs it, so the commands below name no login. In a Claude session that's the agent: Claude Code runs every command under the agent identity in `~/.agent-identity`, whose `tea` shim reads only the agent's login, so issues, comments and PRs come from the agent's account. `git push` goes over SSH as that account too, with the identity's SSH key. The account needs write access to the repo. On a machine without the agent identity, they come from the owner's account, as `gh`'s writes do there.
+On a machine without the agent identity, `gh`, `tea` and `git push` act as the owner, so the writer is `<owner>`: skip the steps that assign `<owner>` or request their review. Neither forge lets a PR's author review it.
+
+On Gitea, `tea` acts as whoever runs it, so the commands below name no login. In a Claude session with the agent identity, that's the agent: Claude Code runs every command under `~/.agent-identity`, whose `tea` shim reads only the agent's login, so issues, comments and PRs come from the agent's account. `git push` goes over SSH as that account too, with the identity's SSH key. The account needs write access to the repo. Where `tea` has several logins, it uses the one whose server matches the checkout's remote, so run it from the repo's checkout.
 
 Pass long text through a file. For JSON bodies on Gitea, build them with `jq -n --rawfile body <file> '{body: $body}'` and pipe that to `tea api ... -d @-`. Leave the write paths below unquoted, as shown: that's the form `~/.claude/settings.json` allows without a prompt.
 
