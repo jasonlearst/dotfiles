@@ -504,7 +504,7 @@ same "at .claude/worktrees/task-<issue>, its path all it prints" "$output" "$tmp
 same "from the base" "$(git rev-parse "$(branch_of 80)")" "$(git rev-parse origin/main)"
 if exists "$output/secrets/api.env"; then echo "ok    it copies the .worktreeinclude files"; else fail "worktree <issue> didn't copy secrets/api.env"; fi
 output="$(wt 80 2>&1)"
-expect "it says what's next" "as fix/80-foo-bar-baz and run /task 80"
+expect "it says what's next" "as fix/80-foo-bar-baz, and run /task 80"
 expect "a second run reuses it" "Reusing .*task-80"
 wt 81 >/dev/null 2>&1 || true
 same "the slug stops at six words" "$(branch_of 81)" feat/81-one-two-three-four-five-six

@@ -255,7 +255,7 @@ set_up() {
 next_step() {
   local path="$1" issue="$2" branch task=""
   branch="$(git -C "$path" branch --show-current)"
-  if [[ -n $issue ]]; then task=" and run /task $issue"; fi
+  if [[ -n $issue ]]; then task=", and run /task $issue"; fi
   if command -v bench >/dev/null; then
     echo "Next: open a Claude tab on it in Workbench, which lists it under the repo's project as ${branch:-its folder}$task." >&2
   else
