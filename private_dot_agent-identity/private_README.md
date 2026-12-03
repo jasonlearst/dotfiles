@@ -80,7 +80,7 @@ github-app/           app.env (IDs, allowed accounts), the avatars (avatar-badge
                       per machine: private-key.pem, cache/
 gh/                   GH_CONFIG_DIR, with a placeholder token
 xdg/tea/              per machine: config.yml, one login labelled `claude` (the name
-                      repos' Tasks sections use) for Gitea user jasonlearst-agent
+                      agent-gitea-mcp reads) for Gitea user jasonlearst-agent
 railway/              per machine: api-token, a Railway workspace token
 gcloud/               CLOUDSDK_CONFIG
 npm/npmrc             NPM_CONFIG_USERCONFIG (npm, pnpm, yarn)

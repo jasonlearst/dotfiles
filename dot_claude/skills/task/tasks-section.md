@@ -6,7 +6,7 @@ To draft one, read the repo: its remote, build and test setup, CI config, any ex
 
 Fields, in this order. Leave out any that don't apply:
 
-- **Forge:** `GitHub <owner/repo>`, or `Gitea <owner/repo>, tea login <login>`.
+- **Forge:** `GitHub <owner/repo>` or `Gitea <owner/repo>`.
 - **Owner:** only when the owner's login isn't the account in the repo slug, as with an org repo. It's the account the skills assign new issues and PRs to, unless `Assign:` says no, and ask to review PRs.
 - **Assign:** `no` when the owner follows the work in its session, so assignments only repeat it: an assignment subscribes them to every comment that follows. This quiets issue threads only. A PR still requests the owner's review, which subscribes them to its comments the same way. It only helps when the owner's Watch on the repo is "Participating and @mentions": with "All activity" they're notified of every issue and comment anyway. Leave it out for the default, which assigns the owner every new issue and PR.
 - **Visibility:** public or private. In a public repo, issues, commit messages and PR bodies are sanitized (`public.md`).

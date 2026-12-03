@@ -19,16 +19,25 @@ def drop_hook($event; $command):
   if .hooks[$event] == null then .
   else .hooks[$event] |= map(.hooks |= map(select(.command != $command)) | select(.hooks != []))
     | if .hooks[$event] == [] then del(.hooks[$event]) else . end end;
-# The first version allowed every tea api call, deletes included; take that rule back out.
-.permissions.allow |= ((. // []) - ["Bash(tea api --login claude *)"] | add_unique([
-  "Bash(gh pr create *)",
-  "Bash(gh issue create *)",
+# Earlier versions named the tea login of the agent, which the tea shim already picks, and the first allowed every
+# tea api call, deletes included; take those rules back out.
+.permissions.allow |= ((. // []) - [
+  "Bash(tea api --login claude *)",
   "Bash(tea pulls create --login claude *)",
   "Bash(tea issues create --login claude *)",
   "Bash(tea api --login claude -X POST /repos/*/issues/*/comments -d @-)",
   "Bash(tea api --login claude -X PATCH /repos/*/pulls/* *)",
   "Bash(tea api --login claude -X POST /repos/*/pulls/*/requested_reviewers -d @-)",
   "Bash(tea api --login claude -X PATCH /repos/*/issues/* -d @-)"
+] | add_unique([
+  "Bash(gh pr create *)",
+  "Bash(gh issue create *)",
+  "Bash(tea pulls create *)",
+  "Bash(tea issues create *)",
+  "Bash(tea api -X POST /repos/*/issues/*/comments -d @-)",
+  "Bash(tea api -X PATCH /repos/*/pulls/* *)",
+  "Bash(tea api -X POST /repos/*/pulls/*/requested_reviewers -d @-)",
+  "Bash(tea api -X PATCH /repos/*/issues/* -d @-)"
 ]))
 | if $activate != "" then
     .env.CLAUDE_ENV_FILE = $activate
