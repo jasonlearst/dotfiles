@@ -28,6 +28,8 @@ On a personal Mac, `init` also asks for the AI agent's git name and email, and t
 
 On a work machine, `init` also asks for your personal git name and email, which git uses for this repo only (it needs git 2.36 or later; older versions ignore the rule without saying so). `~/.ssh/config` isn't managed there, so the work one stays as it is. A machine set up before these questions existed gets them from `chezmoi init`, not from `chezmoi update`.
 
+On a Mac, `init` also asks whether it's headless. A headless Mac, one used mostly over ssh or by agents, never runs the Brewfile or the macOS defaults script, so it keeps the apps and settings it already has. A Mac set up before this question existed gets it from `chezmoi init`, and until then is treated as not headless.
+
 On a personal Mac with Homebrew, the first apply also asks for your password once, to put Homebrew on the PATH of apps opened from the Dock (git hooks that Workbench or Fork run, like git-lfs's, need it). Restart the Mac afterwards. An apply that can't ask, with no terminal, says so and leaves it to the next apply.
 
 ### A machine with dotfiles of its own

@@ -19,6 +19,12 @@ tests
 .1password/**
 {{ end }}
 
+# A headless Mac, mostly for agents, keeps the apps and settings it already has.
+{{ if index . "isHeadless" }}
+.chezmoiscripts/darwin/*install-packages*
+.chezmoiscripts/darwin/*macos-defaults*
+{{ end }}
+
 {{ if ne .chezmoi.os "linux" }}
 .chezmoiscripts/linux/**
 {{ end }}
