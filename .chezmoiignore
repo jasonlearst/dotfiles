@@ -17,6 +17,7 @@ tests
 .config/fish/functions/tailscale.fish
 .Brewfile
 .1password/**
+.ssh/personal-ssh-key.pub
 {{ end }}
 
 # A headless Mac, mostly for agents, keeps the apps and settings it already has.
@@ -41,6 +42,7 @@ tests
 .config/fish/completions/tailscale.fish
 # A managed file would replace the work one outright.
 .ssh/config
+.ssh/personal-ssh-key.pub
 # Needs sudo, which a work Mac may not give.
 .chezmoiscripts/darwin/*launchd-user-path*
 {{ else }}
