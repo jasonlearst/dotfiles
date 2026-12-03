@@ -1,6 +1,10 @@
 {{- $email := promptStringOnce . "email" "What is your git email address" -}}
 {{- $user := promptStringOnce . "user" "What is your git username" -}}
 {{- $isWork := promptBoolOnce . "isWork" "Is this a work machine?" -}}
+{{- $isHeadless := false -}}
+{{- if eq .chezmoi.os "darwin" -}}
+{{-   $isHeadless = promptBoolOnce . "isHeadless" "Is this Mac headless, left with the packages and settings it has" -}}
+{{- end -}}
 
 {{- /* The AI agent identity's git author and SSH key name, on the personal Macs that get ~/.agent-identity. */ -}}
 {{- $agentName := "" -}}
@@ -55,6 +59,7 @@ encryption = "age"
     user = {{ $user | quote }}
     isWork = {{ $isWork }}
     isWSL = {{ $isWSL }}
+    isHeadless = {{ $isHeadless }}
 {{- if $agentEmail }}
     agentName = {{ $agentName | quote }}
     agentEmail = {{ $agentEmail | quote }}
