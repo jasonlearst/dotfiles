@@ -1,14 +1,130 @@
 #!/usr/bin/env bash
 # One worktree per task under <primary checkout>/.claude/worktrees/, made from any checkout so no session has to move.
-# Usage: worktree.sh new <issue|name> <branch> | prepare | list | clean [--yes] [--keep <path>]...
-# The forge and repo come from origin, the base from origin/HEAD. Overrides: WORKTREE_FORGE (github|gitea),
-# WORKTREE_REPO (owner/repo), WORKTREE_BASE (e.g. origin/develop), TEA_LOGIN (tea login for Gitea).
 # A PR doesn't exist when a worktree is created, so worktrees are named by issue and matched to PRs by branch.
+# `worktree --help` says how to use it.
 set -euo pipefail
 
 AGENT_MIN_AGE_MINUTES=$((24 * 60))
 
-die() { echo "worktree.sh: $*" >&2; exit 1; }
+die() { echo "worktree: $*" >&2; exit 1; }
+
+usage="usage: worktree <issue> [--branch <branch>] [--yes]
+       worktree <name> <branch>
+       worktree prepare | list | clean [--yes] [--keep <path>]...
+Each takes --base <branch>. worktree --help says more."
+
+show_help() {
+  cat <<'EOF'
+worktree: one worktree per task under <repo>/.claude/worktrees/, made from any checkout of the repo, so the session
+that works the task can start inside it and no session has to move.
+
+  worktree <issue> [--branch <branch>] [--yes]
+  worktree <name> <branch>
+  worktree prepare
+  worktree list
+  worktree clean [--yes] [--keep <path>]...
+
+Each takes --base <branch>: the branch new work starts from, and the one prepare, list and clean judge merges by.
+Without it, that's origin's default branch. In a repo whose work targets another branch, give it on every call.
+
+worktree <issue>
+  Reads the issue with gh, or with tea when origin isn't on github.com, as whoever runs it, and names its branch
+  <type>/<issue>-<summary>. The type comes from the first of the issue's labels that has one: bug gives fix,
+  enhancement gives feat, and chore, docs and dist keep their names. With none of those it's feat. For the summary
+  it gives the issue's title and body to Claude's smallest model, claude -p --model haiku, whose alias always means
+  the latest Haiku. When claude or perl isn't installed, or claude fails, takes over 30 seconds or answers with
+  anything but a bare summary, the summary is the title in lowercase, each run of other characters turned into -,
+  cut to six words, after any prefix such as "fix(scope): ". --branch names the branch instead, and
+  an issue that already has a branch keeps it. For a closed issue it asks first on a terminal; elsewhere it refuses
+  unless given --yes.
+
+  It fetches origin, then reuses the issue's worktree wherever it is, or a branch the issue already has, before it
+  makes a new branch from the base at .claude/worktrees/task-<issue>. If the issue's worktree is registered but its
+  folder is missing, it stops and says so. It keeps .claude/worktrees/ out of git status, copies the files
+  .worktreeinclude matches, and prints the worktree's path.
+
+  Within about half a minute Workbench lists the worktree under the repo's project, labelled with its branch: open
+  a Claude tab on it there and run /task <issue>. Adding it to Workbench by hand instead makes it a top-level
+  project named after its folder, such as task-<issue>, which doesn't say which repo it belongs to.
+
+worktree <name> <branch>
+  The same for work without an issue: the worktree goes to .claude/worktrees/<name>. A number as <name> makes that
+  issue's worktree on <branch> without reading the issue.
+
+worktree prepare
+  Run inside a worktree, as /task does. It fetches origin, fast-forwards the branch to the base when the branch has
+  no commits of its own and nothing is uncommitted, and otherwise says why it left the branch where it is. Then it
+  copies the .worktreeinclude files that are missing. It never overwrites a file, and right after worktree <issue>
+  it has nothing to do.
+
+worktree list
+  Shows each worktree with its PR, status, size and verdict.
+
+worktree clean
+  Removes a worktree and its branch only when the branch is merged, nothing is uncommitted, and no process has
+  files open inside it. Merged means its PR merged with the same head commit, or its head merged into the base with
+  --no-ff after the branch had commits of its own: a branch just made can sit on a merged head, and clean keeps it,
+  saying "no commits of its own".
+
+  On a terminal it shows what it would remove and asks first. --yes removes without asking. Elsewhere, without
+  --yes, it only shows what it would remove. --keep <path> spares a worktree for this run, with the path as clean
+  shows it.
+
+  A worktree Workbench made is removed through Workbench (bench remove), which takes its row away too, and only
+  while its agent is idle. Workbench refuses one with unpushed commits, which after a local merge means until the
+  merge is pushed; clean passes the refusal on. Every other worktree outside .claude/worktrees/ is kept.
+
+.worktreeinclude
+  Lists the git-ignored files a worktree needs, such as .env.local, at the repo's root. It follows Claude Code,
+  which reads the same file when it makes a worktree (claude -w):
+  - Its lines are gitignore rules: a bare name matches at any depth, a leading / anchors to the repo's root, a
+    trailing / takes a folder's files, and ! excludes.
+  - Only git-ignored files are copied, never a tracked one, and one by one: a file already in the worktree is kept,
+    and symlinks are skipped, as is a file that would land behind one.
+  - In a wholly ignored folder, such as node_modules/, a bare name matches nothing. A line has to match the folder
+    or lead into it, like cache/ or secrets/*.env. Once one does, every line applies to that folder's files.
+
+Workbench's button
+  Workbench can make a task's branch and worktree itself and open a Claude tab in it, followed by /task <issue> in
+  that tab. Workbench neither fetches nor reads .worktreeinclude, so /task makes up for both by running prepare.
+  What the button doesn't do:
+  - Name the branch for the issue. It suggests feat/ plus the first four words of the description, whatever the
+    issue's label, and /task doesn't rename it, since Workbench knows the worktree by its branch.
+  - Wait for /task. The description is also the new tab's first prompt, so it has to be something safe for Claude
+    to act on, such as "Wait for /task 12".
+  - Pick up earlier work. It makes a new branch even when the issue already has one; worktree <issue> reuses it.
+  - Put the worktree under .claude/worktrees/. It goes beside the repo, at <repo>.worktrees/<branch with / turned
+    into ->, unless Workbench's settings say otherwise. Workbench deletes it after its PR merges, when nothing would
+    be lost. After a local merge, clean asks Workbench to remove it.
+  In a repo whose hand-off is local, Workbench may start from a local default branch with merges that aren't
+  pushed yet; prepare leaves such a branch alone and says so.
+
+The forge and the repo come from origin's URL. WORKTREE_FORGE (github or gitea) and WORKTREE_REPO (owner/repo)
+override them.
+EOF
+}
+
+if [[ ${1:-} == help ]]; then show_help; exit 0; fi
+args=()
+base=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -h | --help) show_help; exit 0 ;;
+    --branch | --keep)
+      args+=("$1")
+      if [[ $# -ge 2 ]]; then args+=("$2"); shift; fi
+      ;;
+    --base)
+      [[ $# -ge 2 && -n $2 ]] || die "--base needs a branch"
+      base="origin/${2#origin/}"
+      shift
+      ;;
+    *) args+=("$1") ;;
+  esac
+  shift
+done
+set -- ${args[@]+"${args[@]}"}
+[[ $# -gt 0 ]] || die "$usage"
 
 primary="$(git worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
 [[ -n $primary ]] || die "not inside a git repository"
@@ -20,7 +136,27 @@ if [[ -n ${WORKTREE_FORGE:-} ]]; then FORGE="$WORKTREE_FORGE"
 elif [[ $host == github.com ]]; then FORGE=github
 else FORGE=gitea
 fi
-base="${WORKTREE_BASE:-$(git -C "$primary" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)}"
+if [[ -z $base ]]; then
+  base="$(git -C "$primary" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)"
+fi
+
+fetched=""
+fetch_origin() {
+  if [[ -n $fetched ]]; then return; fi
+  git -C "$primary" fetch --quiet origin
+  fetched=1
+  git -C "$primary" rev-parse --quiet --verify "$base^{commit}" >/dev/null \
+    || die "origin has no branch ${base#origin/}; name the base with --base <branch>"
+}
+
+on_terminal() { [[ -t 0 && -t 2 ]]; }
+
+ask() {
+  local answer=""
+  printf '%s' "$1" >&2
+  read -r answer || true
+  [[ $answer == [yY] || $answer == [yY][eE][sS] ]]
+}
 
 worktrees() {
   git worktree list --porcelain | awk '
@@ -116,24 +252,41 @@ set_up() {
   echo "$1"
 }
 
+next_step() {
+  local path="$1" issue="$2" branch task=""
+  branch="$(git -C "$path" branch --show-current)"
+  if [[ -n $issue ]]; then task=", and run /task $issue"; fi
+  if command -v bench >/dev/null; then
+    echo "Next: open a Claude tab on it in Workbench, which lists it under the repo's project as ${branch:-its folder}$task." >&2
+  else
+    echo "Next: start Claude in it$task." >&2
+  fi
+}
+
+issue_branch() {
+  # awk reads to the end. head would close the pipe on the second for-each-ref, and pipefail then ends the script
+  # with SIGPIPE before it has said anything.
+  {
+    worktrees | awk -F'\t' -v p="$primary/.claude/worktrees/task-$1" '$1 == p && $2 != "-" { print $2 }'
+    git for-each-ref --format='%(refname:lstrip=2)' "refs/heads/*/$1-*"
+    git for-each-ref --format='%(refname:lstrip=3)' "refs/remotes/origin/*/$1-*"
+  } | awk 'NR == 1'
+}
+
 cmd_new() {
-  [[ $# -eq 2 ]] || die "usage: new <issue|name> <branch>"
+  [[ $# -eq 2 ]] || die "$usage"
   local name="${1#\#}" branch="$2" issue="" path existing other
-  [[ $name =~ ^[A-Za-z0-9._-]+$ ]] || die "not an issue number or name: $1"
+  [[ $name =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die "not an issue number or name: $1"
+  git check-ref-format --branch "$branch" >/dev/null 2>&1 || die "not a branch name: $branch"
   if [[ $name =~ ^[0-9]+$ ]]; then issue="$name" name="task-$name"; fi
   path="$primary/.claude/worktrees/$name"
 
-  git -C "$primary" fetch --quiet origin
+  fetch_origin
   ensure_ignored
 
   if [[ -n $issue ]] && ! git show-ref --quiet --verify "refs/heads/$branch" \
     && ! git show-ref --quiet --verify "refs/remotes/origin/$branch"; then
-    # awk reads to the end. head would close the pipe on the second for-each-ref, and pipefail then ends the script
-    # with SIGPIPE before it has said anything.
-    other="$( {
-      git for-each-ref --format='%(refname:lstrip=2)' "refs/heads/*/$issue-*"
-      git for-each-ref --format='%(refname:lstrip=3)' "refs/remotes/origin/*/$issue-*"
-    } | awk 'NR == 1')"
+    other="$(issue_branch "$issue")"
     if [[ -n $other ]]; then
       echo "Issue $issue already has branch $other; using it instead of $branch" >&2
       branch="$other"
@@ -152,9 +305,113 @@ cmd_new() {
     git worktree add --quiet --track -b "$branch" "$path" "origin/$branch"
   else
     git worktree add --quiet --no-track -b "$branch" "$path" "$base"
+    echo "Made $branch from $base" >&2
   fi
 
   set_up "$path"
+  next_step "$path" "$issue"
+}
+
+# @tsv would escape a tab in the title as \t, which read -r keeps.
+ISSUE_ROW='[(.state // "" | ascii_downcase),
+  (first((.labels // [])[].name | {bug: "fix", enhancement: "feat", chore: "chore", docs: "docs", dist: "dist"}[.] // empty) // "feat"),
+  (.title // "" | gsub("[\t\n\r]"; " "))] | join("\t")'
+
+issue_json() {
+  if [[ $FORGE == github ]]; then
+    gh issue view "$1" --repo "$REPO" --json state,labels,title,body
+  else
+    tea api "/repos/$REPO/issues/$1"
+  fi
+}
+
+# The type and the issue number are added to the branch name anyway, so a summary that starts with either drops it.
+slug_of() {
+  LC_ALL=C tr '[:upper:]' '[:lower:]' <<<"$1" | LC_ALL=C sed -E 's/[^a-z0-9]+/-/g; s/^-//; s/-$//' \
+    | LC_ALL=C sed -E "${2:+s/^(($2)-)+//}" | cut -d- -f1-6
+}
+
+SUMMARY_PROMPT='Name a git branch for the issue on stdin. Reply with only three to six lowercase words joined by
+hyphens that say what the change does, such as keep-fresh-worktrees-on-clean. Leave out the type (fix, feat, chore)
+and the issue number: they are added separately. No quotes, no other text.'
+
+# The branch summary from Claude's smallest model, by its alias so a newer Haiku needs no change here. Prints nothing
+# when claude isn't installed, fails, or takes over 30 seconds. It runs in an empty folder with only the project's
+# settings, of which there are none, so no CLAUDE.md, hook, plugin or MCP server comes along.
+claude_summary() {
+  local issue="$1" title="$2" body="$3" dir answer
+  command -v claude >/dev/null && command -v perl >/dev/null || return 0
+  dir="$(mktemp -d)"
+  printf 'Title: %s\n\n%s\n' "$title" "${body:0:4000}" >"$dir/issue"
+  (cd "$dir" && perl -e 'alarm shift; exec @ARGV' 30 claude -p --model haiku --tools "" --no-session-persistence \
+    --strict-mcp-config --disable-slash-commands --setting-sources project --system-prompt "$SUMMARY_PROMPT" \
+    <"$dir/issue" >"$dir/answer" 2>/dev/null) || : >"$dir/answer"
+  answer="$(tr -d '\r' <"$dir/answer" | grep -v '^[[:space:]]*$' || true)"
+  rm -rf "$dir"
+  # A preamble, a refusal or words planted in the issue's body aren't a bare slug, and mustn't name the branch.
+  [[ $answer != *$'\n'* && $answer =~ ^[[:space:]]*[A-Za-z0-9]+(-[A-Za-z0-9]+)+[[:space:]]*$ ]] || return 0
+  slug_of "$answer" "fix|feat|chore|docs|dist|ui|perf|refactor|$issue"
+}
+
+# A conventional-commit prefix in the title, such as "fix(worktree): ", only repeats the type.
+title_slug() {
+  local title="$1"
+  shopt -s nocasematch
+  if [[ $title =~ ^[[:space:]]*(fix|feat|chore|docs|dist|ui|perf|refactor)(\([^\)]*\))?!?:(.*)$ ]]; then
+    title="${BASH_REMATCH[3]}"
+  fi
+  shopt -u nocasematch
+  slug_of "$title"
+}
+
+cmd_issue() {
+  local issue="${1#\#}" branch="" yes="" json="" row="" state="" type="" title="" body="" slug
+  shift
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --branch)
+        [[ $# -ge 2 && -n $2 ]] || die "--branch needs a branch"
+        branch="$2"
+        shift
+        ;;
+      --yes) yes=1 ;;
+      *) die "$usage" ;;
+    esac
+    shift
+  done
+
+  json="$(issue_json "$issue")" || true
+  row="$(jq -r "$ISSUE_ROW" <<<"$json" 2>/dev/null)" || true
+  IFS=$'\t' read -r state type title <<<"$row" || true
+  [[ $state == open || $state == closed ]] || die "can't read issue $issue from $FORGE ($REPO)"
+  echo "Issue $issue: $title" >&2
+  if [[ $state != open ]]; then
+    if [[ -n $yes ]]; then
+      echo "It's $state; going on, as --yes says" >&2
+    elif on_terminal; then
+      ask "Issue $issue is $state. Make a worktree anyway? [y/N] " || die "nothing made"
+    else
+      die "issue $issue is $state, so nothing was made. Pass --yes to make its worktree anyway."
+    fi
+  fi
+  fetch_origin
+  if [[ -z $branch ]]; then
+    branch="$(issue_branch "$issue")"
+    if [[ -n $branch ]]; then echo "Issue $issue already has branch $branch; using it" >&2; fi
+  fi
+  if [[ -z $branch ]]; then
+    body="$(jq -r '.body // ""' <<<"$json")"
+    slug="$(claude_summary "$issue" "$title" "$body")"
+    if [[ -n $slug ]]; then
+      echo "Summary by Claude Haiku: $slug" >&2
+    else
+      slug="$(title_slug "$title")"
+      [[ -n $slug ]] || die "issue $issue's title has nothing to name a branch by; pass --branch <branch>"
+      echo "Summary from the title, as Claude Haiku gave none: $slug" >&2
+    fi
+    branch="$type/$issue-$slug"
+  fi
+  cmd_new "$issue" "$branch"
 }
 
 # Moves a fresh branch to the base. A branch with commits of its own, merged or not, stays where it is: clean matches a
@@ -188,14 +445,14 @@ fast_forward() {
 }
 
 cmd_prepare() {
-  [[ $# -eq 0 ]] || die "usage: prepare"
+  [[ $# -eq 0 ]] || die "usage: worktree prepare [--base <branch>]"
   local path
   if [[ $(git rev-parse --path-format=absolute --git-dir) == "$(git rev-parse --path-format=absolute --git-common-dir)" ]]; then
     die "prepare runs in a task's worktree, and this is the primary checkout"
   fi
   path="$(git rev-parse --show-toplevel)"
 
-  git -C "$primary" fetch --quiet origin
+  fetch_origin
   echo "Fetched origin" >&2
   fast_forward "$path"
   set_up "$path"
@@ -210,7 +467,7 @@ pr_rows() {
   fi
   local page rows
   for ((page = 1; page <= 100; page++)); do
-    rows="$(tea api ${TEA_LOGIN:+--login "$TEA_LOGIN"} "/repos/$REPO/pulls?state=all&limit=50&page=$page" \
+    rows="$(tea api "/repos/$REPO/pulls?state=all&limit=50&page=$page" \
       | jq -r '.[] | [.number, (if .merged then "MERGED" elif .state == "open" then "OPEN" else "CLOSED" end), .head.ref, .head.sha] | @tsv')" \
       || return 1
     [[ -n $rows ]] || return 0
@@ -248,7 +505,7 @@ load_workbench() {
 }
 
 load_remote_state() {
-  git -C "$primary" fetch --quiet origin
+  fetch_origin
   remote_heads="$(git ls-remote --heads origin)" || die "can't read origin"
   prs="$(pr_rows)" || die "can't read PRs from $FORGE ($REPO)"
   load_merged_heads
@@ -388,26 +645,49 @@ cmd_clean() {
     case "$1" in
       --yes) yes=1 ;;
       --keep)
-        [[ $# -ge 2 ]] || die "usage: clean [--yes] [--keep <path>]..."
+        [[ $# -ge 2 ]] || die "usage: worktree clean [--yes] [--keep <path>]... [--base <branch>]"
         kept="$(listed_path "$2")"
         spared+="$kept"$'\n'
         shift
         ;;
-      *) die "usage: clean [--yes] [--keep <path>]..." ;;
+      *) die "usage: worktree clean [--yes] [--keep <path>]... [--base <branch>]" ;;
     esac
     shift
   done
-  load_remote_state
 
-  local removed=0 refusal
+  if [[ -n $yes ]]; then
+    clean_pass remove
+    echo "$removed removed"
+  elif ! on_terminal; then
+    clean_pass show
+    echo "Dry run: nothing removed. Pass --yes to remove."
+  else
+    clean_pass show
+    if [[ -z $offered ]]; then echo "Nothing to remove."; return; fi
+    if ! ask "Remove these? [y/N] "; then echo "Nothing removed."; return; fi
+    # Judged again, origin fetched again too, since the answer can come long after the list: only what was shown goes,
+    # and only if it still can.
+    fetched=""
+    clean_pass confirmed
+    echo "$removed removed"
+  fi
+}
+
+# confirmed takes only the worktrees the last show offered.
+clean_pass() {
+  local mode="$1" shown="${offered:-}" refusal path branch state
+  offered="" removed=0
+  load_remote_state
   while IFS=$'\t' read -r path branch state <&3; do
+    if [[ $mode == confirmed ]] && ! grep -qxF -- "$path" <<<"$shown"; then continue; fi
     judge "$path" "$branch" "$state"
     # A session that has just left a worktree holds nothing open there, so the in-use check can't protect it.
     if grep -qxF -- "$path" <<<"$spared"; then verdict=keep reason="named by --keep"; fi
     if [[ $verdict == keep ]]; then
       echo "keep    $(display_path "$path"): $reason"
-    elif [[ -z $yes ]]; then
+    elif [[ $mode == show ]]; then
       echo "would remove $(display_path "$path") and branch $branch: $reason"
+      offered+="$path"$'\n'
     elif [[ -n $via_workbench ]]; then
       # Workbench removes the worktree, the merged branch and its own row; git alone would leave a dead row.
       if refusal="$(bench remove "$via_workbench" 2>&1 </dev/null)"; then
@@ -423,13 +703,21 @@ cmd_clean() {
       removed=$((removed + 1))
     fi
   done 3< <(worktrees)
-  if [[ -n $yes ]]; then echo "$removed removed"; else echo "Dry run: nothing removed. Pass --yes to remove."; fi
 }
 
-case "${1:-}" in
-  new) shift; cmd_new "$@" ;;
+case "$1" in
+  -*) die "$usage" ;;
   prepare) shift; cmd_prepare "$@" ;;
-  list) cmd_list ;;
+  list)
+    [[ $# -eq 1 ]] || die "usage: worktree list [--base <branch>]"
+    cmd_list
+    ;;
   clean) shift; cmd_clean "$@" ;;
-  *) die "usage: new <issue|name> <branch> | prepare | list | clean [--yes] [--keep <path>]..." ;;
+  new) die "$usage" ;;
+  *)
+    if [[ $# -eq 2 && $2 != -* ]]; then cmd_new "$@"
+    elif [[ ${1#\#} =~ ^[0-9]+$ ]]; then cmd_issue "$@"
+    else die "$usage"
+    fi
+    ;;
 esac

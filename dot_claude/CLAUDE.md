@@ -3,10 +3,10 @@
 Override per-project with a repo-level `CLAUDE.md`.
 
 ## Workflow
-- Ideas and bugs become issues with `/file-issue`. `/worktree <issue>` makes the
-  issue's worktree, which Workbench lists under the repo's project by its branch.
-  A Claude tab opened there runs `/task <issue>`, which works it through to the
-  hand-off.
+- Ideas and bugs become issues with `/file-issue`. The `worktree <issue>`
+  command makes the issue's worktree, which Workbench lists under the repo's
+  project by its branch. A Claude tab opened there runs `/task <issue>`, which
+  works it through to the hand-off.
 - A repo's facts for those skills (forge, checks, owner tier, hand-off) are in
   the `## Tasks` section of its `CLAUDE.md`.
 - A session stays in the folder it started in, so each Workbench tab matches its
@@ -16,7 +16,7 @@ Override per-project with a repo-level `CLAUDE.md`.
 ## Branching
 - Never commit to `main` directly. Every change gets a branch off `main`.
 - Use a worktree when the work has to stay checked out while it's in
-  progress: issue work (`/worktree`, `/task`), a change that spans several
+  progress: issue work (`worktree`, `/task`), a change that spans several
   turns before it's committed, or one to test from the branch before merging.
   Also whenever the folder isn't clean on `main`, since that means someone
   else is working there.

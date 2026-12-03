@@ -11,3 +11,8 @@
 .config/fish/functions/lla.fish
 .config/fish/functions/ls.fish
 .config/fish/functions/lt.fish
+{{- if not .isWork }}
+# The /worktree skill, which the worktree command in ~/.local/bin replaced. Work machines never had it: ~/.claude
+# isn't managed there.
+.claude/skills/worktree
+{{- end }}

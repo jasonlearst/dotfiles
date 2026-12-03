@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
-# Exercises worktree.sh in a throwaway clone, once per forge, with `gh`, `tea` and `bench` stubbed so no real PR or
-# Workbench is involved.
+# Exercises the worktree command in a throwaway clone, once per forge, with `gh`, `tea` and `bench` stubbed so no real
+# issue, PR or Workbench is involved.
+# Usage: worktree.test.sh [<chezmoi source>]   (default: the one this is in)
 set -euo pipefail
 
+src="$(cd "${1:-$(dirname "$0")/..}" && pwd -P)"
 if [[ -z ${WORKTREE_FORGE:-} ]]; then
   status=0
   for forge in github gitea; do
     echo "== $forge"
-    WORKTREE_FORGE=$forge "$0" || status=1
+    WORKTREE_FORGE=$forge "$0" "$src" || status=1
   done
   exit "$status"
 fi
 
-script="$(cd "$(dirname "$0")" && pwd)/worktree.sh"
+script="$src/dot_local/bin/executable_worktree"
+# No terminal, so it never asks: on_terminal below gives it one.
+wt() { bash "$script" "$@" </dev/null; }
 tmp="$(mktemp -d)"
 tmp="$(cd "$tmp" && pwd -P)"
 sleeper=""
@@ -37,10 +41,32 @@ mkdir "$tmp/bin"
 export PATH="$tmp/bin:$PATH"
 pr_rows="$tmp/prs.tsv"
 : >"$pr_rows"
-printf '#!/bin/sh\ncat "%s"\n' "$pr_rows" >"$tmp/bin/gh"
+# Issues by number, as gh returns them: state OPEN or CLOSED, labels, title.
+issues="$tmp/issues.json"
+echo '{}' >"$issues"
+cat >"$tmp/bin/gh" <<EOF
+#!/bin/sh
+case "\$1 \$2" in
+  "issue view")
+    n=\$3 filter=""
+    while [ \$# -gt 0 ]; do
+      if [ "\$1" = --jq ]; then filter=\$2; fi
+      shift
+    done
+    jq -e --arg n "\$n" '.[\$n]' "$issues" >/dev/null || { echo "no issue \$n" >&2; exit 1; }
+    jq --arg n "\$n" '.[\$n]' "$issues" | jq -r "\${filter:-.}" ;;
+  *) cat "$pr_rows" ;;
+esac
+EOF
+# Gitea's API gives an issue's state in lower case, and answers a missing one with a message.
 cat >"$tmp/bin/tea" <<EOF
 #!/bin/sh
+echo "\$*" >>"$tmp/tea.log"
 case "\$*" in
+  */issues/*)
+    path=\$2
+    jq --arg n "\${path##*/issues/}" 'if .[\$n] then .[\$n] | .state |= ascii_downcase
+      else {message: "issue does not exist"} end' "$issues" ;;
   *page=1*) jq -R -s 'split("\n") | map(select(length > 0) | split("\t")) | map({number: (.[0] | tonumber),
     state: (if .[1] == "OPEN" then "open" else "closed" end), merged: (.[1] == "MERGED"),
     head: {ref: .[2], sha: .[3]}})' "$pr_rows" ;;
@@ -60,9 +86,27 @@ case "\$1" in
     git -C "$tmp/repo" worktree remove "\$path" && git -C "$tmp/repo" branch -q -D "\$2" ;;
 esac
 EOF
-chmod +x "$tmp/bin/gh" "$tmp/bin/tea" "$tmp/bin/bench"
+# Claude answers with claude-says, and fails when there's none, so the title names the branch.
+cat >"$tmp/bin/claude" <<EOF
+#!/bin/sh
+echo "\$*" >>"$tmp/claude.log"
+pwd >"$tmp/claude.cwd"
+cat >"$tmp/claude.stdin"
+[ -f "$tmp/claude-says" ] || exit 1
+cat "$tmp/claude-says"
+EOF
+chmod +x "$tmp/bin/gh" "$tmp/bin/tea" "$tmp/bin/bench" "$tmp/bin/claude"
+: >"$tmp/claude.log"
 
-task() { "$script" new "$1" "chore/$1-case" 2>/dev/null; }
+task() { wt "$1" "chore/$1-case" 2>/dev/null; }
+# issue <number> <OPEN|CLOSED> <labels, comma-separated> <title> [<body>]
+issue() {
+  jq --arg n "$1" --arg s "$2" --arg l "$3" --arg t "$4" --arg b "${5:-}" \
+    '.[$n] = {state: $s, title: $t, body: $b, labels: ($l | split(",") | map(select(length > 0) | {name: .}))}' \
+    "$issues" >"$issues.new"
+  mv "$issues.new" "$issues"
+}
+branch_of() { git -C "$tmp/repo/.claude/worktrees/task-$1" branch --show-current 2>/dev/null; }
 # Empty commits on the same parent in the same second get the same SHA unless their messages differ, and a
 # branch whose head matches a merged one counts as merged.
 commit_in() { git -C "$1" commit --quiet --allow-empty -m "$2 in ${1##*/}"; }
@@ -114,12 +158,12 @@ git worktree add --quiet -b chore/elsewhere "$tmp/elsewhere" origin/main
 printf '99\tMERGED\tchore/elsewhere\t%s\n' "$(head_of "$tmp/elsewhere")" >>"$pr_rows"
 
 before="$(git worktree list | wc -l)"
-output="$("$script" clean)"
+output="$(wt clean)"
 expect "dry run names the merged worktree" "would remove .*task-1 "
 expect "dry run says nothing was removed" "Dry run"
 if [[ $(git worktree list | wc -l) != "$before" ]]; then fail "dry run removed something"; fi
 
-output="$("$script" clean --yes --keep "$just_left/" --keep repo/.claude/worktrees/task-16)"
+output="$(wt clean --yes --keep "$just_left/" --keep repo/.claude/worktrees/task-16)"
 echo "$output" | sed 's/^/      /'
 expect "primary kept" "keep .*repo: primary checkout"
 expect "merged PR removed" "removed .*task-1 and branch chore/1-case: PR #1 merged"
@@ -144,43 +188,43 @@ if exists "$merged" || git show-ref --quiet refs/heads/chore/1-case; then fail "
 if ! exists "$open" || ! exists "$brand_new"; then fail "a kept worktree is gone"; fi
 
 occupied="$(task 10)"; commit_in "$occupied" work; pr 10 MERGED "$(pushed_head "$occupied")"
-output="$(cd "$occupied" && "$script" clean --yes)"
+output="$(cd "$occupied" && wt clean --yes)"
 expect "worktree the script runs in kept" "task-10: in use by"
 expect "--keep lasts one run" "removed .*task-9 "
 expect "every --keep lasts one run" "removed .*task-16 "
 if ! exists "$occupied"; then fail "the worktree the script ran in is gone"; fi
 
-output="$(cd "$occupied" && "$script" new 11 chore/11-case 2>/dev/null)"
+output="$(cd "$occupied" && wt 11 chore/11-case 2>/dev/null)"
 expect "new from a worktree lands under the primary" "^$tmp/repo/.claude/worktrees/task-11$"
 
-output="$("$script" new 2 chore/2-case 2>&1)"
+output="$(wt 2 chore/2-case 2>&1)"
 expect "existing issue worktree reused" "Reusing .*task-2"
 
 git branch --quiet fix/12-old-name origin/main
 git push --quiet origin fix/12-old-name
 git branch --quiet -D fix/12-old-name
-output="$("$script" new 12 feat/12-new-name 2>&1)"
+output="$(wt 12 feat/12-new-name 2>&1)"
 expect "issue's existing remote branch reused" "already has branch fix/12-old-name"
 if [[ $(git -C .claude/worktrees/task-12 branch --show-current) == fix/12-old-name ]]; then echo "ok    task-12 is on the old branch"; else fail "task-12 is on the wrong branch"; fi
 
 git branch --quiet chore/130-other origin/main
-output="$("$script" new 13 chore/13-case 2>&1)"
+output="$(wt 13 chore/13-case 2>&1)"
 if grep -q "already has branch" <<<"$output"; then fail "issue 13 matched issue 130's branch"; else echo "ok    issue 13 ignores issue 130's branch"; fi
 
-output="$("$script" new probe docs/probe 2>/dev/null)"
+output="$(wt probe docs/probe 2>/dev/null)"
 expect "named worktree for non-issue work" "^$tmp/repo/.claude/worktrees/probe$"
 
 gone="$(task 17)"
 rm -rf "$gone"
-if output="$("$script" new 17 chore/17-case 2>&1)"; then fail "new reused a missing worktree: $output"; else expect "new refuses a missing worktree" "directory is missing"; fi
+if output="$(wt 17 chore/17-case 2>&1)"; then fail "new reused a missing worktree: $output"; else expect "new refuses a missing worktree" "directory is missing"; fi
 git worktree prune
-output="$("$script" new 17 chore/17-case 2>/dev/null)"
+output="$(wt 17 chore/17-case 2>/dev/null)"
 if [[ -d $output ]]; then echo "ok    new works again after prune"; else fail "new after prune gave '$output'"; fi
 
 unmounted="$(task 18)"
 git worktree lock "$unmounted"
 mv "$unmounted" "$tmp/unmounted"
-if output="$("$script" list 2>&1)"; then echo "ok    list survives a locked worktree whose directory is unavailable"; else fail "list failed: $output"; fi
+if output="$(wt list 2>&1)"; then echo "ok    list survives a locked worktree whose directory is unavailable"; else fail "list failed: $output"; fi
 expect "unavailable locked worktree kept" "task-18 .*keep: locked, directory unavailable"
 if [[ $(wc -l <<<"$output") -eq $(($(git worktree list | wc -l) + 1)) ]]; then echo "ok    list goes on past it"; else fail "list stopped early"; fi
 mv "$tmp/unmounted" "$unmounted"
@@ -192,7 +236,7 @@ git_quiet() { git -c user.name=test -c user.email=test@example.com "$@" >/dev/nu
 git clone --quiet "$tmp/origin.git" "$tmp/other" 2>/dev/null
 advance_origin() { git_quiet -C "$tmp/other" pull --ff-only && git_quiet -C "$tmp/other" commit --allow-empty -m "$1" && git_quiet -C "$tmp/other" push origin HEAD:main; }
 outside() { git worktree add --quiet --no-track -b "$2" "$tmp/outside/$1" "${3:-origin/main}" && echo "$tmp/outside/$1"; }
-prepare() { (cd "$1" && "$script" prepare 2>&1); }
+prepare() { (cd "$1" && wt prepare 2>&1); }
 git fetch --quiet origin
 
 fresh_wt="$(outside fresh feat/probe-30-reply-ready)"
@@ -226,14 +270,14 @@ expect "a branch with uncommitted changes is left alone" "^Left feat/32-case whe
 same "its head hasn't moved either" "$(head_of "$dirty_wt")" "$dirty_head"
 same "its uncommitted file is untouched" "$(cat "$dirty_wt/stray")" draft
 
-new_wt="$("$script" new 33 chore/33-case 2>/dev/null)"
+new_wt="$(wt 33 chore/33-case 2>/dev/null)"
 new_before="$(head_of "$new_wt") $(git -C "$new_wt" status --porcelain --ignored) $(ls -AlR "$new_wt" | cksum)"
 output="$(prepare "$new_wt")"
 expect "prepare finds new's worktree level with the base" "^chore/33-case is level with origin/main$"
 same "prepare changes nothing on a worktree new made" "$(head_of "$new_wt") $(git -C "$new_wt" status --porcelain --ignored) $(ls -AlR "$new_wt" | cksum)" "$new_before"
 if grep -q '^Copied' <<<"$output"; then fail "prepare copied into a worktree new made"; else echo "ok    prepare copies nothing new already copied"; fi
 
-if output="$("$script" prepare 2>&1)"; then fail "prepare ran in the primary checkout"; else expect "prepare refuses the primary checkout" "primary checkout"; fi
+if output="$(wt prepare 2>&1)"; then fail "prepare ran in the primary checkout"; else expect "prepare refuses the primary checkout" "primary checkout"; fi
 
 detached_wt="$tmp/outside/detached"
 git worktree add --quiet --detach "$detached_wt" origin/main
@@ -265,7 +309,7 @@ output="$(prepare "$merged_wt")"
 expect "a branch already merged into the base is left alone" "^Left feat/35-case where it is: already merged into main"
 same "so clean still recognises its head" "$(head_of "$merged_wt")" "$merged_head"
 
-if output="$(cd "$new_wt" && "$script" prepare extra 2>&1)"; then fail "prepare accepted an argument"; else expect "prepare takes no arguments" "usage: prepare"; fi
+if output="$(cd "$new_wt" && wt prepare extra 2>&1)"; then fail "prepare accepted an argument"; else expect "prepare takes no arguments" "usage: worktree prepare"; fi
 
 # The local main is ahead of origin by the --no-ff merge of chore/14-case made above.
 local_main_wt="$(outside from-local feat/36-case main)"
@@ -330,7 +374,7 @@ check_matching() {
   if [[ ! -e $wt/tracked.key ]]; then echo "ok    $by never copies a tracked file"; else fail "$by copied a tracked file"; fi
 }
 
-match_new="$("$script" new 40 chore/40-case 2>/dev/null)"
+match_new="$(wt 40 chore/40-case 2>/dev/null)"
 check_matching "$match_new" new
 match_prepared="$(outside match feat/41-case)"
 prepare "$match_prepared" >/dev/null
@@ -362,7 +406,7 @@ mv "$tmp/worktreeinclude.before" .worktreeinclude
 
 git branch --quiet fix/19-old-name origin/main
 git push --quiet origin fix/19-old-name
-if output="$("$script" new 19 feat/19-new-name 2>&1)"; then
+if output="$(wt 19 feat/19-new-name 2>&1)"; then
   expect "an issue's branch that is both local and on origin is reused" "already has branch fix/19-old-name"
 else
   fail "new stopped with $? for an issue whose branch is both local and on origin: $output"
@@ -372,11 +416,11 @@ fi
 git fetch --quiet origin
 git_quiet merge --no-ff -m "Merge origin/main" origin/main
 same "the local main merged origin" "$(git rev-parse 'HEAD^2')" "$(git rev-parse origin/main)"
-on_merged_head="$("$script" new 50 chore/50-case 2>/dev/null)"
-output="$("$script" clean)"
+on_merged_head="$(wt 50 chore/50-case 2>/dev/null)"
+output="$(wt clean)"
 expect "a fresh branch on a merged head is kept" "keep .*task-50: no commits of its own"
 git push --quiet origin main
-output="$("$script" clean)"
+output="$(wt clean)"
 expect "and still kept once that merge is pushed" "keep .*task-50: no commits of its own"
 
 advance_origin "after the local merge"
@@ -384,15 +428,15 @@ output="$(prepare "$on_merged_head")"
 expect "prepare fast-forwards a fresh branch that sat on a merged head" "^Fast-forwarded chore/50-case to origin/main"
 git_quiet merge --no-ff -m "Merge origin/main again" origin/main
 same "the fast-forwarded head is a merged head again" "$(git rev-parse 'HEAD^2')" "$(head_of "$on_merged_head")"
-output="$("$script" clean)"
+output="$(wt clean)"
 expect "a fresh branch that prepare fast-forwarded is kept" "keep .*task-50: no commits of its own"
 
 commit_in "$on_merged_head" "work on 50"
 git_quiet merge --no-ff -m "Merge chore/50-case" chore/50-case
-output="$("$script" clean)"
+output="$(wt clean)"
 expect "once it has work of its own and is merged, it goes" "would remove .*task-50 and branch chore/50-case: merged into main with --no-ff"
 rm "$(git rev-parse --path-format=absolute --git-common-dir)/logs/refs/heads/chore/50-case"
-output="$("$script" clean)"
+output="$(wt clean)"
 expect "a merged branch whose reflog is missing is kept" "keep .*task-50: its reflog can't say"
 
 wb_wt="$(outside workbench feat/70-case)"
@@ -401,17 +445,17 @@ printf '70\tMERGED\tfeat/70-case\t%s\n' "$(pushed_head "$wb_wt")" >>"$pr_rows"
 agents() { jq -n --arg p "$wb_wt" --arg s "$1" '{agents: [{kind: "project", name: "repo", path: "x", sessions: []},
   {kind: "agent", name: "feat/70-case", path: $p, sessions: [{state: $s}]}]}' >"$tmp/bench-agents.json"; }
 agents working
-output="$("$script" clean)"
+output="$(wt clean)"
 expect "a Workbench worktree whose agent is working is kept" "keep .*workbench: its Workbench agent is working"
 agents idle
-output="$("$script" clean)"
+output="$(wt clean)"
 expect "a merged Workbench worktree is offered for removal" "would remove .*workbench and branch feat/70-case: PR #70 merged, through Workbench"
 touch "$tmp/bench-refuse"
-output="$("$script" clean --yes)"
+output="$(wt clean --yes)"
 expect "Workbench's refusal is passed on, and the worktree kept" "keep .*workbench: Workbench refused: feat/70-case has commits that aren't pushed"
 if ! exists "$wb_wt"; then fail "a worktree Workbench refused to remove is gone"; fi
 rm "$tmp/bench-refuse"
-output="$("$script" clean --yes)"
+output="$(wt clean --yes)"
 expect "a merged Workbench worktree is removed through Workbench" "removed .*workbench and branch feat/70-case: PR #70 merged, through Workbench"
 same "by the agent's name" "$(tail -n 1 "$tmp/bench.log")" feat/70-case
 if exists "$wb_wt"; then fail "the Workbench worktree is still there"; fi
@@ -423,23 +467,163 @@ git_quiet -C "$tmp/other" checkout -b develop
 git_quiet -C "$tmp/other" commit --allow-empty -m "only on develop"
 git_quiet -C "$tmp/other" push origin develop
 git fetch --quiet origin
-default_wt="$("$script" new 60 chore/60-case 2>/dev/null)"
-develop_wt="$(WORKTREE_BASE=origin/develop "$script" new 61 chore/61-case 2>/dev/null)"
+default_wt="$(wt 60 chore/60-case 2>/dev/null)"
+develop_wt="$(wt 61 chore/61-case --base develop 2>/dev/null)"
 same "new starts from origin's default branch" "$(head_of "$default_wt")" "$(git rev-parse origin/main)"
-same "WORKTREE_BASE makes new start from that branch" "$(head_of "$develop_wt")" "$(git rev-parse origin/develop)"
+same "--base makes new start from that branch" "$(head_of "$develop_wt")" "$(git rev-parse origin/develop)"
+issue 62 OPEN chore "Work for develop"
+wt 62 --base origin/develop >/dev/null 2>&1 || true
+same "--base takes origin/ too, and works for an issue" "$(git rev-parse "$(branch_of 62)" 2>/dev/null)" "$(git rev-parse origin/develop)"
 commit_in "$develop_wt" "work for develop"
 git -C "$develop_wt" push --quiet origin HEAD
 git_quiet -C "$tmp/other" fetch origin
 git_quiet -C "$tmp/other" merge --no-ff -m "Merge chore/61-case" origin/chore/61-case
 git_quiet -C "$tmp/other" push origin develop
-output="$("$script" clean)"
-expect "without WORKTREE_BASE, a merge into another base isn't seen" "keep .*task-61: no PR"
-output="$(WORKTREE_BASE=origin/develop "$script" clean)"
+output="$(wt clean)"
+expect "without --base, a merge into another base isn't seen" "keep .*task-61: no PR"
+output="$(wt clean --base develop)"
 expect "with it, clean judges merges by that base" "would remove .*task-61 and branch chore/61-case: merged into develop with --no-ff"
+output="$(wt list --base develop)"
+expect "and so does list" "task-61 .*remove: merged into develop with --no-ff"
+if output="$(wt list --base nope 2>&1)"; then fail "list took a base origin doesn't have"; else expect "a base origin doesn't have is refused" "origin has no branch nope"; fi
 
-for bad in "clean --keep" "clean --nope" "clean --keep $tmp/nope" "new" "new a/b x"; do
-  if "$script" $bad 2>/dev/null; then fail "'$bad' was accepted"; else echo "ok    '$bad' rejected"; fi
+# worktree <issue>: the issue names the branch.
+issue 80 OPEN bug 'Foo: bar baz!'
+issue 81 OPEN enhancement 'One two three four five six seven eight nine ten'
+issue 82 OPEN '' 'Unlabelled: does it get feat?'
+issue 83 OPEN chore 'Named by hand'
+issue 84 OPEN bug 'Already has a branch'
+issue 85 CLOSED bug 'Closed already'
+issue 86 OPEN 'question,chore' 'The second label picks the type'
+issue 87 OPEN bug '!!!'
+: >"$tmp/tea.log"
+
+output="$(wt 80 2>/dev/null)"
+same "a bug's branch is fix/<issue>-<title slug>" "$(branch_of 80)" fix/80-foo-bar-baz
+same "at .claude/worktrees/task-<issue>, its path all it prints" "$output" "$tmp/repo/.claude/worktrees/task-80"
+same "from the base" "$(git rev-parse "$(branch_of 80)")" "$(git rev-parse origin/main)"
+if exists "$output/secrets/api.env"; then echo "ok    it copies the .worktreeinclude files"; else fail "worktree <issue> didn't copy secrets/api.env"; fi
+output="$(wt 80 2>&1)"
+expect "it says what's next" "as fix/80-foo-bar-baz, and run /task 80"
+expect "a second run reuses it" "Reusing .*task-80"
+wt 81 >/dev/null 2>&1 || true
+same "the slug stops at six words" "$(branch_of 81)" feat/81-one-two-three-four-five-six
+wt 82 >/dev/null 2>&1 || true
+same "an issue with no label gets feat" "$(branch_of 82)" feat/82-unlabelled-does-it-get-feat
+wt '#83' --branch chore/83-my-name >/dev/null 2>&1 || true
+same "--branch overrides the name" "$(branch_of 83)" chore/83-my-name
+git branch --quiet fix/84-earlier-name origin/main
+calls="$(wc -l <"$tmp/claude.log")"
+output="$(wt 84 2>&1)"
+expect "an issue's existing branch is reused" "already has branch fix/84-earlier-name"
+same "without asking Claude for a name" "$(wc -l <"$tmp/claude.log")" "$calls"
+same "and checked out" "$(branch_of 84)" fix/84-earlier-name
+wt 86 >/dev/null 2>&1 || true
+same "the first label with a type gives it" "$(branch_of 86)" chore/86-the-second-label-picks-the-type
+issue 93 OPEN bug 'Fix(worktree): crash on start'
+wt 93 >/dev/null 2>&1 || true
+same "a conventional-commit prefix in the title is dropped" "$(branch_of 93)" fix/93-crash-on-start
+issue 94 OPEN bug "$(printf 'A tab\there')"
+output="$(wt 94 2>&1)"
+same "a tab in the title is a space" "$(branch_of 94)" fix/94-a-tab-here
+expect "in what it prints too" "^Issue 94: A tab here$"
+if output="$(wt 85 2>&1)"; then fail "a closed issue got a worktree without a terminal"; else expect "a closed issue is refused without a terminal" "issue 85 is closed.*Pass --yes"; fi
+if exists .claude/worktrees/task-85 || [[ -n $(git branch --list '*/85-*') ]]; then fail "the refusal made something"; else echo "ok    and nothing is made"; fi
+wt 85 --yes >/dev/null 2>&1 || true
+same "--yes makes it anyway" "$(branch_of 85)" fix/85-closed-already
+if output="$(wt 87 2>&1)"; then fail "a title with no letters or digits named a branch"; else expect "a title with nothing to name a branch by asks for --branch" "pass --branch"; fi
+if output="$(wt 99 2>&1)"; then fail "an issue the forge doesn't have was made"; else expect "an issue the forge doesn't have is refused" "can't read issue 99"; fi
+if [[ $WORKTREE_FORGE == gitea ]]; then
+  if grep -q -- --login "$tmp/tea.log"; then fail "tea was given a login: $(grep -m1 -- --login "$tmp/tea.log")"; else echo "ok    tea acts as whoever runs it"; fi
+  if grep -q '^api /repos/test/repo/issues/80$' "$tmp/tea.log"; then echo "ok    tea read the issue"; else fail "tea didn't read issue 80"; fi
+fi
+# Claude Haiku writes the summary when it answers. Without perl to time it out, it's never asked.
+if command -v perl >/dev/null; then
+  issue 90 OPEN bug 'A long title nobody would want as a branch name' 'The body says what to change.'
+  echo 'fix-90-keep-fresh-worktrees-on-clean' >"$tmp/claude-says"
+  output="$(wt 90 2>&1)"
+  same "Claude's summary names the branch, less a type or number it repeats" "$(branch_of 90)" fix/90-keep-fresh-worktrees-on-clean
+  expect "and says so" "Summary by Claude Haiku: keep-fresh-worktrees-on-clean"
+  if grep -q -- '-p --model haiku ' "$tmp/claude.log"; then echo "ok    it asks the haiku model by its alias"; else fail "claude wasn't asked for haiku: $(tail -n 1 "$tmp/claude.log")"; fi
+  if grep -q 'The body says what to change.' "$tmp/claude.stdin" && grep -q 'A long title' "$tmp/claude.stdin"; then echo "ok    with the issue's title and body"; else fail "claude didn't get the title and body"; fi
+  case "$(cat "$tmp/claude.cwd")" in "$tmp/repo"*) fail "claude ran in the repo, where its CLAUDE.md applies" ;; *) echo "ok    outside the repo" ;; esac
+  calls="$(wc -l <"$tmp/claude.log")"
+  issue 91 OPEN chore 'Named by hand again'
+  wt 91 --branch chore/91-by-hand >/dev/null 2>&1 || true
+  same "--branch skips Claude" "$(wc -l <"$tmp/claude.log")" "$calls"
+  issue 92 OPEN bug 'Claude says nothing'
+  : >"$tmp/claude-says"
+  output="$(wt 92 2>&1)"
+  same "an empty answer falls back to the title" "$(branch_of 92)" fix/92-claude-says-nothing
+  expect "and says so" "Summary from the title"
+  issue 95 OPEN bug 'Claude says too much'
+  printf 'Here is a branch name:\nkeep-it-short\n' >"$tmp/claude-says"
+  wt 95 >/dev/null 2>&1 || true
+  same "an answer that isn't a bare summary falls back to the title" "$(branch_of 95)" fix/95-claude-says-too-much
+  issue 96 OPEN bug 'Claude talks in sentences'
+  echo 'Sure! keep fresh worktrees' >"$tmp/claude-says"
+  wt 96 >/dev/null 2>&1 || true
+  same "and so does a sentence" "$(branch_of 96)" fix/96-claude-talks-in-sentences
+  rm "$tmp/claude-says"
+else
+  echo "skip  Claude's summary: perl isn't installed"
+fi
+
+output="$(cd "$tmp" && bash "$script" --help)"
+expect "--help works outside a repo, and covers .worktreeinclude" "^\.worktreeinclude$"
+expect "and Workbench's button" "^Workbench's button$"
+
+# on_terminal <answer> <args>...: runs worktree on a terminal, typing <answer> when it asks.
+on_terminal() {
+  python3 - "$@" <<'PTY'
+import os, pty, sys
+answer, args = sys.argv[1], sys.argv[2:]
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp(args[0], args)
+os.write(fd, (answer + "\n").encode())
+out = b""
+while True:
+    try:
+        chunk = os.read(fd, 4096)
+    except OSError:
+        break
+    if not chunk:
+        break
+    out += chunk
+_, status = os.waitpid(pid, 0)
+sys.stdout.write(out.decode(errors="replace").replace("\r\n", "\n"))
+sys.exit(os.WEXITSTATUS(status) if os.WIFEXITED(status) else 1)
+PTY
+}
+if command -v python3 >/dev/null; then
+  issue 88 CLOSED bug 'Closed, asked on a terminal'
+  if output="$(on_terminal n bash "$script" 88)"; then fail "a closed issue answered no went ahead"; else expect "a closed issue asks on a terminal" "Issue 88 is closed. Make a worktree anyway?"; fi
+  if exists .claude/worktrees/task-88; then fail "answering no made the worktree"; else echo "ok    answering no makes nothing"; fi
+  output="$(on_terminal y bash "$script" 88)" || true
+  same "answering yes makes it" "$(branch_of 88)" fix/88-closed-asked-on-a-terminal
+
+  asked="$(task 20)"; commit_in "$asked" work; pr 20 MERGED "$(pushed_head "$asked")"
+  output="$(on_terminal n bash "$script" clean)"
+  expect "clean on a terminal shows what it would remove" "would remove .*task-20 "
+  expect "and asks" "Remove these? \[y/N\]"
+  expect "answering no removes nothing" "Nothing removed\.$"
+  if ! exists "$asked"; then fail "clean removed a worktree after a no"; fi
+  output="$(on_terminal y bash "$script" clean)"
+  expect "answering yes removes what it showed" "removed .*task-20 and branch chore/20-case: PR #20 merged"
+  if exists "$asked"; then fail "clean kept a worktree after a yes"; fi
+  output="$(on_terminal n bash "$script" clean --yes)"
+  if grep -q "Remove these" <<<"$output"; then fail "clean --yes asked on a terminal"; else echo "ok    clean --yes doesn't ask"; fi
+else
+  echo "skip  terminal cases: python3 isn't installed"
+fi
+
+for bad in "" "clean --keep" "clean --nope" "clean --keep $tmp/nope" "new" "new 12 x" "a/b x" "probe" "12 --nope" \
+  "12 --branch" "70 not..a..branch" "list extra" "--base" "--yes 45" "-x name" "clean --keep help"; do
+  if wt $bad 2>/dev/null; then fail "'$bad' was accepted"; else echo "ok    '$bad' rejected"; fi
 done
+
+if exists .claude/worktrees/--yes || exists .claude/worktrees/-x; then fail "an option was taken for a worktree's name"; fi
 
 [[ $failures -eq 0 ]] && echo "All cases passed"
 exit "$failures"

@@ -1,6 +1,6 @@
 # The `## Tasks` section
 
-`/file-issue`, `/worktree` and `/task` take a repo's facts from a `## Tasks` section in its root `CLAUDE.md`. The skills carry the process; this section carries what differs between repos.
+`/file-issue` and `/task` take a repo's facts from a `## Tasks` section in its root `CLAUDE.md`. The skills carry the process; this section carries what differs between repos.
 
 To draft one, read the repo: its remote, build and test setup, CI config, any existing `CLAUDE.md` and guides. Show the draft to the user and commit it only once they agree. It goes in a tracked `CLAUDE.md`, since worktrees only get tracked files. When offering a draft, mention that `/tasks-setup` does all of this in a worktree, and also migrates a repo's own copies of these skills.
 
@@ -14,7 +14,7 @@ Fields, in this order. Leave out any that don't apply:
 - **Hand-off:** `local` when the owner merges branches locally instead of reviewing PRs. Leave it out for the default, a PR.
 - **Labels:** the labels issues get, such as `bug`, `enhancement`, `chore`, or none.
 - **Board:** the command that adds a new issue to a project board, if any.
-- **Setup:** what a fresh worktree needs before it builds, such as `npm ci` or `xcodegen generate`. Git-ignored files a worktree needs (`.env.local`, fixtures) go in `.worktreeinclude` at the repo root, one gitignore rule per line, and `/worktree` and `/task` copy them as `~/.claude/skills/worktree/SKILL.md` says.
+- **Setup:** what a fresh worktree needs before it builds, such as `npm ci` or `xcodegen generate`. Git-ignored files a worktree needs (`.env.local`, fixtures) go in `.worktreeinclude` at the repo root, one gitignore rule per line, and `worktree` and `/task` copy them as `worktree --help` says.
 - **Checks:** each tier in order: its name, its command, and when a task needs it.
 - **Owner tier:** what only the owner can check (real devices, hardware), the tag acceptance criteria use for it, and the runbook if there is one.
 - **CI:** whether PRs run CI.
