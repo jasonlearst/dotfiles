@@ -4,13 +4,13 @@ description: Give a repo the `## Tasks` section the shared /file-issue and /task
 disable-model-invocation: true
 ---
 
-Set this repo up for the shared `/file-issue` and `/task` skills and the `worktree` command. They carry the process; the repo's `## Tasks` section carries its facts. A repo's own `.claude/skills/file-issue` or `.claude/skills/task` takes the shared skill's place, so setup also migrates those copies: what's specific to the repo moves into the Tasks section, and the copies go.
+Set this repo up for the shared `/file-issue` and `/task` skills. They carry the process; the repo's `## Tasks` section carries its facts. A repo's own `.claude/skills/file-issue` or `.claude/skills/task` takes the shared skill's place, so setup also migrates those copies: what's specific to the repo moves into the Tasks section, and the copies go.
 
 Before step 1, read `~/.claude/skills/task/tasks-section.md`, which defines the section's fields, then `forges.md` and `public.md` beside it, the `SKILL.md` of `file-issue` and `task` under `~/.claude/skills/`, and `worktree --help`, so you know what the shared process already covers.
 
 This session stays in the folder it started in: reach the worktree with absolute paths and `git -C`.
 
-1. **Worktree.** Run `worktree tasks-setup <branch>`, adding `--base <base>` when the repo's work targets a base other than origin's default branch, as `~/.claude/skills/task/forges.md` defines `<base>`. The branch is `chore/move-to-shared-task-skills` when the repo has project copies to migrate, and `docs/add-tasks-section` otherwise. Done when it prints the worktree's path.
+1. **Worktree.** Run `worktree tasks-setup <branch>`, adding `--base <base>` when the repo's work targets a base other than origin's default branch, as `~/.claude/skills/task/forges.md` defines `<base>`. The branch is `chore/move-to-shared-task-skills` when the repo has project copies to migrate, and `docs/add-tasks-section` otherwise. Done when it prints the worktree's path. Its `Next:` line, which says to open a Claude tab there, is for someone starting a task: this session works in the worktree itself.
 
 2. **Survey** the repo in the worktree, which is at origin's default branch: remotes, build and test setup, CI config, `CLAUDE.md` and every guide it names, `.gitignore`, the project copies of the skills and every file they point at, and any script or doc about issues, tasks or worktrees. If the repo already has a Tasks section, compare it with `tasks-section.md` and change only what's missing or stale. Done when you can fill each field `tasks-section.md` lists, or say why it doesn't apply, from what you've read rather than guessed.
 

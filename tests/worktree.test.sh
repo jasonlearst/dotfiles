@@ -96,6 +96,7 @@ cat >"$tmp/claude.stdin"
 cat "$tmp/claude-says"
 EOF
 chmod +x "$tmp/bin/gh" "$tmp/bin/tea" "$tmp/bin/bench" "$tmp/bin/claude"
+: >"$tmp/claude.log"
 
 task() { wt "$1" "chore/$1-case" 2>/dev/null; }
 # issue <number> <OPEN|CLOSED> <labels, comma-separated> <title> [<body>]
@@ -519,6 +520,13 @@ same "without asking Claude for a name" "$(wc -l <"$tmp/claude.log")" "$calls"
 same "and checked out" "$(branch_of 84)" fix/84-earlier-name
 wt 86 >/dev/null 2>&1 || true
 same "the first label with a type gives it" "$(branch_of 86)" chore/86-the-second-label-picks-the-type
+issue 93 OPEN bug 'Fix(worktree): crash on start'
+wt 93 >/dev/null 2>&1 || true
+same "a conventional-commit prefix in the title is dropped" "$(branch_of 93)" fix/93-crash-on-start
+issue 94 OPEN bug "$(printf 'A tab\there')"
+output="$(wt 94 2>&1)"
+same "a tab in the title is a space" "$(branch_of 94)" fix/94-a-tab-here
+expect "in what it prints too" "^Issue 94: A tab here$"
 if output="$(wt 85 2>&1)"; then fail "a closed issue got a worktree without a terminal"; else expect "a closed issue is refused without a terminal" "issue 85 is closed.*Pass --yes"; fi
 if exists .claude/worktrees/task-85 || [[ -n $(git branch --list '*/85-*') ]]; then fail "the refusal made something"; else echo "ok    and nothing is made"; fi
 wt 85 --yes >/dev/null 2>&1 || true
@@ -529,25 +537,37 @@ if [[ $WORKTREE_FORGE == gitea ]]; then
   if grep -q -- --login "$tmp/tea.log"; then fail "tea was given a login: $(grep -m1 -- --login "$tmp/tea.log")"; else echo "ok    tea acts as whoever runs it"; fi
   if grep -q '^api /repos/test/repo/issues/80$' "$tmp/tea.log"; then echo "ok    tea read the issue"; else fail "tea didn't read issue 80"; fi
 fi
-# Claude Haiku writes the summary when it answers.
-issue 90 OPEN bug 'A long title nobody would want as a branch name' 'The body says what to change.'
-echo 'Fix: 90 Keep fresh worktrees on clean' >"$tmp/claude-says"
-output="$(wt 90 2>&1)"
-same "Claude's summary names the branch, less a type or number it repeats" "$(branch_of 90)" fix/90-keep-fresh-worktrees-on-clean
-expect "and says so" "Summary by Claude Haiku: keep-fresh-worktrees-on-clean"
-if grep -q -- '-p --model haiku ' "$tmp/claude.log"; then echo "ok    it asks the haiku model by its alias"; else fail "claude wasn't asked for haiku: $(tail -n 1 "$tmp/claude.log")"; fi
-if grep -q 'The body says what to change.' "$tmp/claude.stdin" && grep -q 'A long title' "$tmp/claude.stdin"; then echo "ok    with the issue's title and body"; else fail "claude didn't get the title and body"; fi
-case "$(cat "$tmp/claude.cwd")" in "$tmp/repo"*) fail "claude ran in the repo, where its CLAUDE.md applies" ;; *) echo "ok    outside the repo" ;; esac
-calls="$(wc -l <"$tmp/claude.log")"
-issue 91 OPEN chore 'Named by hand again'
-wt 91 --branch chore/91-by-hand >/dev/null 2>&1 || true
-same "--branch skips Claude" "$(wc -l <"$tmp/claude.log")" "$calls"
-issue 92 OPEN bug 'Claude says nothing'
-: >"$tmp/claude-says"
-output="$(wt 92 2>&1)"
-same "an empty answer falls back to the title" "$(branch_of 92)" fix/92-claude-says-nothing
-expect "and says so" "Summary from the title"
-rm "$tmp/claude-says"
+# Claude Haiku writes the summary when it answers. Without perl to time it out, it's never asked.
+if command -v perl >/dev/null; then
+  issue 90 OPEN bug 'A long title nobody would want as a branch name' 'The body says what to change.'
+  echo 'fix-90-keep-fresh-worktrees-on-clean' >"$tmp/claude-says"
+  output="$(wt 90 2>&1)"
+  same "Claude's summary names the branch, less a type or number it repeats" "$(branch_of 90)" fix/90-keep-fresh-worktrees-on-clean
+  expect "and says so" "Summary by Claude Haiku: keep-fresh-worktrees-on-clean"
+  if grep -q -- '-p --model haiku ' "$tmp/claude.log"; then echo "ok    it asks the haiku model by its alias"; else fail "claude wasn't asked for haiku: $(tail -n 1 "$tmp/claude.log")"; fi
+  if grep -q 'The body says what to change.' "$tmp/claude.stdin" && grep -q 'A long title' "$tmp/claude.stdin"; then echo "ok    with the issue's title and body"; else fail "claude didn't get the title and body"; fi
+  case "$(cat "$tmp/claude.cwd")" in "$tmp/repo"*) fail "claude ran in the repo, where its CLAUDE.md applies" ;; *) echo "ok    outside the repo" ;; esac
+  calls="$(wc -l <"$tmp/claude.log")"
+  issue 91 OPEN chore 'Named by hand again'
+  wt 91 --branch chore/91-by-hand >/dev/null 2>&1 || true
+  same "--branch skips Claude" "$(wc -l <"$tmp/claude.log")" "$calls"
+  issue 92 OPEN bug 'Claude says nothing'
+  : >"$tmp/claude-says"
+  output="$(wt 92 2>&1)"
+  same "an empty answer falls back to the title" "$(branch_of 92)" fix/92-claude-says-nothing
+  expect "and says so" "Summary from the title"
+  issue 95 OPEN bug 'Claude says too much'
+  printf 'Here is a branch name:\nkeep-it-short\n' >"$tmp/claude-says"
+  wt 95 >/dev/null 2>&1 || true
+  same "an answer that isn't a bare summary falls back to the title" "$(branch_of 95)" fix/95-claude-says-too-much
+  issue 96 OPEN bug 'Claude talks in sentences'
+  echo 'Sure! keep fresh worktrees' >"$tmp/claude-says"
+  wt 96 >/dev/null 2>&1 || true
+  same "and so does a sentence" "$(branch_of 96)" fix/96-claude-talks-in-sentences
+  rm "$tmp/claude-says"
+else
+  echo "skip  Claude's summary: perl isn't installed"
+fi
 
 output="$(cd "$tmp" && bash "$script" --help)"
 expect "--help works outside a repo, and covers .worktreeinclude" "^\.worktreeinclude$"
@@ -599,9 +619,11 @@ else
 fi
 
 for bad in "" "clean --keep" "clean --nope" "clean --keep $tmp/nope" "new" "new 12 x" "a/b x" "probe" "12 --nope" \
-  "12 --branch" "70 not..a..branch" "list extra" "--base"; do
+  "12 --branch" "70 not..a..branch" "list extra" "--base" "--yes 45" "-x name" "clean --keep help"; do
   if wt $bad 2>/dev/null; then fail "'$bad' was accepted"; else echo "ok    '$bad' rejected"; fi
 done
+
+if exists .claude/worktrees/--yes || exists .claude/worktrees/-x; then fail "an option was taken for a worktree's name"; fi
 
 [[ $failures -eq 0 ]] && echo "All cases passed"
 exit "$failures"

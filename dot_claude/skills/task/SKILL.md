@@ -18,7 +18,7 @@ The session must be in a worktree that isn't another task's. The `worktree` comm
 - `.claude/worktrees/task-<m>`, where `<m>` isn't `$ARGUMENTS`
 - a branch named for another issue: `git branch --show-current` prints `<type>/<m>-...`, where `<m>` isn't `$ARGUMENTS`
 
-There, tell the user to make the worktree, with `worktree $ARGUMENTS` in a terminal tab or `! worktree $ARGUMENTS` in the project's main Claude tab unless the repo's `CLAUDE.md` says how its worktrees are made, then open a Claude tab on it, which Workbench lists under the repo's project by its branch, and run `/task $ARGUMENTS` there. A session stays in the folder it started in, so that every tab in Workbench matches the folder it works on.
+There, tell the user to make the worktree, with `worktree $ARGUMENTS` in a terminal tab or `! worktree $ARGUMENTS` in the project's main Claude tab, adding `--base <base>` when the Tasks section names a Base, unless the repo's `CLAUDE.md` says how its worktrees are made. Then they open a Claude tab on it, which Workbench lists under the repo's project by its branch, and run `/task $ARGUMENTS` there. A session stays in the folder it started in, so that every tab in Workbench matches the folder it works on.
 
 Then run `worktree prepare` in the worktree, adding `--base <base>` when the Tasks section names a Base. It fetches origin, fast-forwards a branch with no commits of its own and nothing uncommitted, copies the `.worktreeinclude` files that are missing, and says what it did. Pass that on, including why it left a branch where it is. If it fails, stop and say so.
 
@@ -56,7 +56,7 @@ Done when every tier the task needs is green and every acceptance criterion has 
 
 The Tasks section's hand-off is a PR unless it says local. With a PR hand-off, running `/task` is the go-ahead to push this branch and open its PR. Merging, force-pushing and releases still wait for the user.
 
-The worktree stays after the hand-off: the user may test it, and review fixes may follow. Say what removes it once the work is merged:
+The worktree stays after the hand-off: the user may test it, and review fixes may follow. Say what removes it once the work is merged, with `--base <base>` on `worktree clean` when the Tasks section names a Base:
 
 - `worktree clean`, for a worktree under `.claude/worktrees/`
 - Workbench, for one it made, after the PR merges

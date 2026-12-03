@@ -32,8 +32,9 @@ worktree <issue>
   <type>/<issue>-<summary>. The type comes from the first of the issue's labels that has one: bug gives fix,
   enhancement gives feat, and chore, docs and dist keep their names. With none of those it's feat. For the summary
   it gives the issue's title and body to Claude's smallest model, claude -p --model haiku, whose alias always means
-  the latest Haiku. When claude isn't installed, fails, or takes over 30 seconds, the summary is the title in
-  lowercase, each run of other characters turned into -, cut to six words. --branch names the branch instead, and
+  the latest Haiku. When claude or perl isn't installed, or claude fails, takes over 30 seconds or answers with
+  anything but a bare summary, the summary is the title in lowercase, each run of other characters turned into -,
+  cut to six words, after any prefix such as "fix(scope): ". --branch names the branch instead, and
   an issue that already has a branch keeps it. For a closed issue it asks first on a terminal; elsewhere it refuses
   unless given --yes.
 
@@ -103,11 +104,16 @@ override them.
 EOF
 }
 
+if [[ ${1:-} == help ]]; then show_help; exit 0; fi
 args=()
 base=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    -h | --help | help) show_help; exit 0 ;;
+    -h | --help) show_help; exit 0 ;;
+    --branch | --keep)
+      args+=("$1")
+      if [[ $# -ge 2 ]]; then args+=("$2"); shift; fi
+      ;;
     --base)
       [[ $# -ge 2 && -n $2 ]] || die "--base needs a branch"
       base="origin/${2#origin/}"
@@ -257,7 +263,6 @@ next_step() {
   fi
 }
 
-# The branch an issue already has: its worktree's, or the first <type>/<issue>-* branch, local or on origin.
 issue_branch() {
   # awk reads to the end. head would close the pipe on the second for-each-ref, and pipefail then ends the script
   # with SIGPIPE before it has said anything.
@@ -271,7 +276,7 @@ issue_branch() {
 cmd_new() {
   [[ $# -eq 2 ]] || die "$usage"
   local name="${1#\#}" branch="$2" issue="" path existing other
-  [[ $name =~ ^[A-Za-z0-9._-]+$ ]] || die "not an issue number or name: $1"
+  [[ $name =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die "not an issue number or name: $1"
   git check-ref-format --branch "$branch" >/dev/null 2>&1 || die "not a branch name: $branch"
   if [[ $name =~ ^[0-9]+$ ]]; then issue="$name" name="task-$name"; fi
   path="$primary/.claude/worktrees/$name"
@@ -307,11 +312,10 @@ cmd_new() {
   next_step "$path" "$issue"
 }
 
-# One TSV row for an issue: open|closed, the branch type its labels give, title. The title goes last, so a tab in it
-# stays in it.
+# @tsv would escape a tab in the title as \t, which read -r keeps.
 ISSUE_ROW='[(.state // "" | ascii_downcase),
   (first((.labels // [])[].name | {bug: "fix", enhancement: "feat", chore: "chore", docs: "docs", dist: "dist"}[.] // empty) // "feat"),
-  (.title // "")] | @tsv'
+  (.title // "" | gsub("[\t\n\r]"; " "))] | join("\t")'
 
 issue_json() {
   if [[ $FORGE == github ]]; then
@@ -321,7 +325,7 @@ issue_json() {
   fi
 }
 
-# Lowercase words joined by -, at most six. Words that only repeat the type or the issue number go from the front.
+# The type and the issue number are added to the branch name anyway, so a summary that starts with either drops it.
 slug_of() {
   LC_ALL=C tr '[:upper:]' '[:lower:]' <<<"$1" | LC_ALL=C sed -E 's/[^a-z0-9]+/-/g; s/^-//; s/-$//' \
     | LC_ALL=C sed -E "${2:+s/^(($2)-)+//}" | cut -d- -f1-6
@@ -335,15 +339,29 @@ and the issue number: they are added separately. No quotes, no other text.'
 # when claude isn't installed, fails, or takes over 30 seconds. It runs in an empty folder with only the project's
 # settings, of which there are none, so no CLAUDE.md, hook, plugin or MCP server comes along.
 claude_summary() {
-  local issue="$1" title="$2" body="$3" dir
+  local issue="$1" title="$2" body="$3" dir answer
   command -v claude >/dev/null && command -v perl >/dev/null || return 0
   dir="$(mktemp -d)"
   printf 'Title: %s\n\n%s\n' "$title" "${body:0:4000}" >"$dir/issue"
   (cd "$dir" && perl -e 'alarm shift; exec @ARGV' 30 claude -p --model haiku --tools "" --no-session-persistence \
     --strict-mcp-config --disable-slash-commands --setting-sources project --system-prompt "$SUMMARY_PROMPT" \
     <"$dir/issue" >"$dir/answer" 2>/dev/null) || : >"$dir/answer"
-  slug_of "$(head -n 1 "$dir/answer")" "fix|feat|chore|docs|dist|ui|perf|refactor|$issue"
+  answer="$(tr -d '\r' <"$dir/answer" | grep -v '^[[:space:]]*$' || true)"
   rm -rf "$dir"
+  # A preamble, a refusal or words planted in the issue's body aren't a bare slug, and mustn't name the branch.
+  [[ $answer != *$'\n'* && $answer =~ ^[[:space:]]*[A-Za-z0-9]+(-[A-Za-z0-9]+)+[[:space:]]*$ ]] || return 0
+  slug_of "$answer" "fix|feat|chore|docs|dist|ui|perf|refactor|$issue"
+}
+
+# A conventional-commit prefix in the title, such as "fix(worktree): ", only repeats the type.
+title_slug() {
+  local title="$1"
+  shopt -s nocasematch
+  if [[ $title =~ ^[[:space:]]*(fix|feat|chore|docs|dist|ui|perf|refactor)(\([^\)]*\))?!?:(.*)$ ]]; then
+    title="${BASH_REMATCH[3]}"
+  fi
+  shopt -u nocasematch
+  slug_of "$title"
 }
 
 cmd_issue() {
@@ -387,7 +405,7 @@ cmd_issue() {
     if [[ -n $slug ]]; then
       echo "Summary by Claude Haiku: $slug" >&2
     else
-      slug="$(slug_of "$title")"
+      slug="$(title_slug "$title")"
       [[ -n $slug ]] || die "issue $issue's title has nothing to name a branch by; pass --branch <branch>"
       echo "Summary from the title, as Claude Haiku gave none: $slug" >&2
     fi
@@ -647,14 +665,15 @@ cmd_clean() {
     clean_pass show
     if [[ -z $offered ]]; then echo "Nothing to remove."; return; fi
     if ! ask "Remove these? [y/N] "; then echo "Nothing removed."; return; fi
-    # Judged again, since the answer can come long after the list: only what was shown goes, and only if it still can.
+    # Judged again, origin fetched again too, since the answer can come long after the list: only what was shown goes,
+    # and only if it still can.
+    fetched=""
     clean_pass confirmed
     echo "$removed removed"
   fi
 }
 
-# clean_pass show|remove|confirmed: judges every worktree, and shows or removes those that can go. confirmed takes
-# only the ones the last show offered. Sets offered to the paths it would remove, and removed to the count removed.
+# confirmed takes only the worktrees the last show offered.
 clean_pass() {
   local mode="$1" shown="${offered:-}" refusal path branch state
   offered="" removed=0
@@ -687,6 +706,7 @@ clean_pass() {
 }
 
 case "$1" in
+  -*) die "$usage" ;;
   prepare) shift; cmd_prepare "$@" ;;
   list)
     [[ $# -eq 1 ]] || die "usage: worktree list [--base <branch>]"
