@@ -60,7 +60,7 @@ in_sh() {
   env -i HOME="$home" PATH="$PATH" "$@" sh -c '. "$HOME/.profile"; printenv UV_VENV_SEED'
 }
 
-while read -r m os arch work wsl <&3; do
+while read -r m os arch work wsl _ <&3; do
   home="$tmp/$m"
   mkdir -p "$home/.config/fish"
   data=$(printf '{"email":"e@example.com","user":"u","isWork":%s,"isWSL":%s,"agentName":"a","agentEmail":"a@example.com",%s}' \
