@@ -19,6 +19,11 @@ if [ -f "$HOME/.cargo/env" ]; then
     . "$HOME/.cargo/env"
 fi
 
+# Venvs that `uv venv` makes get their own pip, so `pip install` in an activated
+# venv stays in the venv. `uv sync` and `uv run` ignore this when they make the
+# venv, so a project's first step is `uv venv`.
+export UV_VENV_SEED=1
+
 # Source ~/.bashrc when running an interactive bash login (Debian/Ubuntu
 # default). No effect under sh/dash/zsh.
 if [ -n "${BASH_VERSION:-}" ] && [ -f "$HOME/.bashrc" ]; then
