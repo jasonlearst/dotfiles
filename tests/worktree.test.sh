@@ -119,6 +119,7 @@ fail() { echo "FAIL  $1"; failures=$((failures + 1)); }
 expect() {
   if grep -q "$2" <<<"$output"; then echo "ok    $1"; else fail "$1: expected '$2'"; fi
 }
+same() { if [[ $2 == "$3" ]]; then echo "ok    $1"; else fail "$1: expected '$3', got '$2'"; fi; }
 exists() { [[ -e $1 ]]; }
 
 mkdir secrets
@@ -161,35 +162,44 @@ before="$(git worktree list | wc -l)"
 output="$(wt clean)"
 expect "dry run names the merged worktree" "would remove .*task-1 "
 expect "dry run says nothing was removed" "Dry run"
+same "the removals come last, by number" "$(awk '/^would remove/ { print $3 }' <<<"$output" | tr '\n' ' ')" \
+  "agent-stale task-1 task-9 task-14 task-16 "
+if awk '/^would remove/ { seen = 1 } seen && /^keep/ { late = 1 } END { exit !late }' <<<"$output"; then
+  fail "a kept worktree came after the removals"
+else
+  echo "ok    the kept worktrees come first"
+fi
+same "and go by number too" "$(awk '/^keep/ && $2 ~ /^task-/ { print $2 }' <<<"$output" | tr '\n' ' ')" \
+  "task-2 task-3 task-4 task-5 task-6 task-7 task-8 task-15 "
 if [[ $(git worktree list | wc -l) != "$before" ]]; then fail "dry run removed something"; fi
 
-output="$(wt clean --yes --keep "$just_left/" --keep repo/.claude/worktrees/task-16)"
+output="$(wt clean --yes --keep "$just_left/" --keep task-16)"
 echo "$output" | sed 's/^/      /'
-expect "primary kept" "keep .*repo: primary checkout"
-expect "merged PR removed" "removed .*task-1 and branch chore/1-case: PR #1 merged"
-expect "open PR kept" "task-2: PR #2 open"
-expect "closed PR kept" "task-3: PR #3 closed unmerged"
-expect "no PR kept" "task-4: no PR"
-expect "dirty kept" "task-5: uncommitted changes"
-expect "unpushed commits kept" "task-6: branch has commits outside merged PR #6"
-expect "brand-new worktree kept" "task-7: no PR"
-expect "running process kept" "task-8: in use by sleep"
-expect "worktree named by --keep kept" "task-9: named by --keep"
-expect "second --keep, as clean shows it, kept" "task-16: named by --keep"
+expect "primary kept" "^keep  *repo  *main  *primary checkout$"
+expect "merged PR removed" "^removed  *task-1  *chore/1-case  *PR #1 merged$"
+expect "open PR kept" "^keep  *task-2  *chore/2-case  *PR #2 open$"
+expect "closed PR kept" "task-3 .*PR #3 closed unmerged"
+expect "no PR kept" "task-4 .*no PR"
+expect "dirty kept" "task-5 .*uncommitted changes"
+expect "unpushed commits kept" "task-6 .*branch has commits outside merged PR #6"
+expect "brand-new worktree kept" "task-7 .*no PR"
+expect "running process kept" "task-8 .*in use by sleep"
+expect "worktree named by --keep kept" "task-9 .*named by --keep"
+expect "second --keep, as clean shows it, kept" "task-16 .*named by --keep"
 expect "stale agent removed" "removed .*agent-stale"
-expect "fresh agent kept" "agent-fresh: agent worktree under 24h old"
-expect "agent with commits kept" "agent-ahead: agent branch 1 ahead"
-expect "pushed agent kept" "agent-pushed: agent branch was pushed"
-expect "worktree outside .claude/worktrees kept" "elsewhere: outside .claude/worktrees"
-expect "local --no-ff merge removed" "removed .*task-14 and branch chore/14-case: merged into main with --no-ff"
-expect "unmerged branch without a PR kept" "task-15: no PR"
+expect "fresh agent kept" "agent-fresh .*agent worktree under 24h old"
+expect "agent with commits kept" "agent-ahead .*agent branch 1 ahead"
+expect "pushed agent kept" "agent-pushed .*agent branch was pushed"
+expect "worktree outside .claude/worktrees kept" "elsewhere .*outside .claude/worktrees"
+expect "local --no-ff merge removed" "^removed  *task-14  *chore/14-case  *merged into main with --no-ff$"
+expect "unmerged branch without a PR kept" "task-15 .*no PR"
 
 if exists "$merged" || git show-ref --quiet refs/heads/chore/1-case; then fail "merged worktree or branch survived"; fi
 if ! exists "$open" || ! exists "$brand_new"; then fail "a kept worktree is gone"; fi
 
 occupied="$(task 10)"; commit_in "$occupied" work; pr 10 MERGED "$(pushed_head "$occupied")"
 output="$(cd "$occupied" && wt clean --yes)"
-expect "worktree the script runs in kept" "task-10: in use by"
+expect "worktree the script runs in kept" "task-10 .*in use by"
 expect "--keep lasts one run" "removed .*task-9 "
 expect "every --keep lasts one run" "removed .*task-16 "
 if ! exists "$occupied"; then fail "the worktree the script ran in is gone"; fi
@@ -229,7 +239,6 @@ expect "unavailable locked worktree kept" "task-18 .*keep: locked, directory una
 if [[ $(wc -l <<<"$output") -eq $(($(git worktree list | wc -l) + 1)) ]]; then echo "ok    list goes on past it"; else fail "list stopped early"; fi
 mv "$tmp/unmounted" "$unmounted"
 
-same() { if [[ $2 == "$3" ]]; then echo "ok    $1"; else fail "$1: expected '$3', got '$2'"; fi; }
 git_quiet() { git -c user.name=test -c user.email=test@example.com "$@" >/dev/null 2>&1; }
 
 # A second clone, so these cases can move origin's default branch without touching the first one's worktrees.
@@ -418,10 +427,10 @@ git_quiet merge --no-ff -m "Merge origin/main" origin/main
 same "the local main merged origin" "$(git rev-parse 'HEAD^2')" "$(git rev-parse origin/main)"
 on_merged_head="$(wt 50 chore/50-case 2>/dev/null)"
 output="$(wt clean)"
-expect "a fresh branch on a merged head is kept" "keep .*task-50: no commits of its own"
+expect "a fresh branch on a merged head is kept" "keep .*task-50 .*no commits of its own"
 git push --quiet origin main
 output="$(wt clean)"
-expect "and still kept once that merge is pushed" "keep .*task-50: no commits of its own"
+expect "and still kept once that merge is pushed" "keep .*task-50 .*no commits of its own"
 
 advance_origin "after the local merge"
 output="$(prepare "$on_merged_head")"
@@ -429,15 +438,15 @@ expect "prepare fast-forwards a fresh branch that sat on a merged head" "^Fast-f
 git_quiet merge --no-ff -m "Merge origin/main again" origin/main
 same "the fast-forwarded head is a merged head again" "$(git rev-parse 'HEAD^2')" "$(head_of "$on_merged_head")"
 output="$(wt clean)"
-expect "a fresh branch that prepare fast-forwarded is kept" "keep .*task-50: no commits of its own"
+expect "a fresh branch that prepare fast-forwarded is kept" "keep .*task-50 .*no commits of its own"
 
 commit_in "$on_merged_head" "work on 50"
 git_quiet merge --no-ff -m "Merge chore/50-case" chore/50-case
 output="$(wt clean)"
-expect "once it has work of its own and is merged, it goes" "would remove .*task-50 and branch chore/50-case: merged into main with --no-ff"
+expect "once it has work of its own and is merged, it goes" "^would remove  *task-50  *chore/50-case  *merged into main with --no-ff$"
 rm "$(git rev-parse --path-format=absolute --git-common-dir)/logs/refs/heads/chore/50-case"
 output="$(wt clean)"
-expect "a merged branch whose reflog is missing is kept" "keep .*task-50: its reflog can't say"
+expect "a merged branch whose reflog is missing is kept" "keep .*task-50 .*its reflog can't say"
 
 wb_wt="$(outside workbench feat/70-case)"
 commit_in "$wb_wt" work
@@ -446,17 +455,17 @@ agents() { jq -n --arg p "$wb_wt" --arg s "$1" '{agents: [{kind: "project", name
   {kind: "agent", name: "feat/70-case", path: $p, sessions: [{state: $s}]}]}' >"$tmp/bench-agents.json"; }
 agents working
 output="$(wt clean)"
-expect "a Workbench worktree whose agent is working is kept" "keep .*workbench: its Workbench agent is working"
+expect "a Workbench worktree whose agent is working is kept" "keep .*workbench .*its Workbench agent is working"
 agents idle
 output="$(wt clean)"
-expect "a merged Workbench worktree is offered for removal" "would remove .*workbench and branch feat/70-case: PR #70 merged, through Workbench"
+expect "a merged Workbench worktree is offered for removal" "^would remove  *outside/workbench  *feat/70-case  *PR #70 merged, through Workbench$"
 touch "$tmp/bench-refuse"
 output="$(wt clean --yes)"
-expect "Workbench's refusal is passed on, and the worktree kept" "keep .*workbench: Workbench refused: feat/70-case has commits that aren't pushed"
+expect "Workbench's refusal is passed on, and the worktree kept" "keep .*workbench .*Workbench refused: feat/70-case has commits that aren't pushed"
 if ! exists "$wb_wt"; then fail "a worktree Workbench refused to remove is gone"; fi
 rm "$tmp/bench-refuse"
 output="$(wt clean --yes)"
-expect "a merged Workbench worktree is removed through Workbench" "removed .*workbench and branch feat/70-case: PR #70 merged, through Workbench"
+expect "a merged Workbench worktree is removed through Workbench" "^removed  *outside/workbench  *feat/70-case  *PR #70 merged, through Workbench$"
 same "by the agent's name" "$(tail -n 1 "$tmp/bench.log")" feat/70-case
 if exists "$wb_wt"; then fail "the Workbench worktree is still there"; fi
 echo '{"agents": []}' >"$tmp/bench-agents.json"
@@ -480,9 +489,9 @@ git_quiet -C "$tmp/other" fetch origin
 git_quiet -C "$tmp/other" merge --no-ff -m "Merge chore/61-case" origin/chore/61-case
 git_quiet -C "$tmp/other" push origin develop
 output="$(wt clean)"
-expect "without --base, a merge into another base isn't seen" "keep .*task-61: no PR"
+expect "without --base, a merge into another base isn't seen" "keep .*task-61 .*no PR"
 output="$(wt clean --base develop)"
-expect "with it, clean judges merges by that base" "would remove .*task-61 and branch chore/61-case: merged into develop with --no-ff"
+expect "with it, clean judges merges by that base" "^would remove  *task-61  *chore/61-case  *merged into develop with --no-ff$"
 output="$(wt list --base develop)"
 expect "and so does list" "task-61 .*remove: merged into develop with --no-ff"
 if output="$(wt list --base nope 2>&1)"; then fail "list took a base origin doesn't have"; else expect "a base origin doesn't have is refused" "origin has no branch nope"; fi
@@ -610,7 +619,7 @@ if command -v python3 >/dev/null; then
   expect "answering no removes nothing" "Nothing removed\.$"
   if ! exists "$asked"; then fail "clean removed a worktree after a no"; fi
   output="$(on_terminal y bash "$script" clean)"
-  expect "answering yes removes what it showed" "removed .*task-20 and branch chore/20-case: PR #20 merged"
+  expect "answering yes removes what it showed" "removed  *task-20  *chore/20-case  *PR #20 merged$"
   if exists "$asked"; then fail "clean kept a worktree after a yes"; fi
   output="$(on_terminal n bash "$script" clean --yes)"
   if grep -q "Remove these" <<<"$output"; then fail "clean --yes asked on a terminal"; else echo "ok    clean --yes doesn't ask"; fi

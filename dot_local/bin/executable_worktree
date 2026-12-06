@@ -66,6 +66,10 @@ worktree clean
   --no-ff after the branch had commits of its own: a branch just made can sit on a merged head, and clean keeps it,
   saying "no commits of its own".
 
+  It prints a row per worktree: keep, would remove or removed, then the worktree, its branch and why. The removals
+  come last, and the worktrees go by number within each group. One under .claude/worktrees/ shows as its folder's
+  name, such as task-12; list names them the same way.
+
   On a terminal it shows what it would remove and asks first. --yes removes without asking. Elsewhere, without
   --yes, it only shows what it would remove. --keep <path> spares a worktree for this run, with the path as clean
   shows it.
@@ -166,6 +170,9 @@ worktrees() {
     /^prunable/  { state = "prunable" }
     /^$/         { print path "\t" branch "\t" state }'
 }
+
+# The primary first, as git lists it, then the rest with their numbers in order, so task-36 comes before task-141.
+sorted_worktrees() { worktrees | { IFS= read -r first; echo "$first"; sort -V; }; }
 
 ensure_ignored() {
   mkdir -p "$primary/.claude/worktrees"
@@ -611,13 +618,19 @@ judge() {
   if [[ $verdict == remove && -n $agent ]]; then via_workbench="$agent" reason+=", through Workbench"; fi
 }
 
-display_path() { echo "${1#"$(dirname "$primary")/"}"; }
+# One under .claude/worktrees/ by its folder's name, and any other from the primary's parent, so the primary by its own.
+display_path() {
+  case "$1" in
+    "$primary/.claude/worktrees/"*) echo "${1#"$primary/.claude/worktrees/"}" ;;
+    *) echo "${1#"$(dirname "$primary")/"}" ;;
+  esac
+}
 
 # Takes a worktree's path as list and clean show it, absolute, relative, or from inside it, and prints it as git lists it.
 listed_path() {
   local arg="${1/#\~/$HOME}" listed candidate top
   listed="$(worktrees | cut -f1)"
-  for candidate in "$arg" "$(dirname "$primary")/$arg"; do
+  for candidate in "$arg" "$primary/.claude/worktrees/$arg" "$(dirname "$primary")/$arg"; do
     candidate="${candidate%/}"
     if grep -qxF -- "$candidate" <<<"$listed"; then echo "$candidate"; return; fi
     top="$(git -C "$candidate" rev-parse --show-toplevel 2>/dev/null)" || continue
@@ -635,7 +648,7 @@ cmd_list() {
       local size="-"
       if [[ -d $path ]]; then size="$(du -sh "$path" | cut -f1 | tr -d ' ')"; fi
       printf '%s\t%s\t%s\t%s\t%s\t%s: %s\n' "$(display_path "$path")" "$branch" "$pr_label" "$status" "$size" "$verdict" "$reason"
-    done 3< <(worktrees)
+    done 3< <(sorted_worktrees)
   } | column -t -s $'\t'
 }
 
@@ -673,9 +686,10 @@ cmd_clean() {
   fi
 }
 
-# confirmed takes only the worktrees the last show offered.
+# Prints one row per worktree, verdict, worktree, branch and reason in columns, with the removals after the rest so
+# they sit above the question. confirmed takes only the worktrees the last show offered.
 clean_pass() {
-  local mode="$1" shown="${offered:-}" refusal path branch state
+  local mode="$1" shown="${offered:-}" refusal path branch state outcome kept="" removals=""
   offered="" removed=0
   load_remote_state
   while IFS=$'\t' read -r path branch state <&3; do
@@ -684,25 +698,27 @@ clean_pass() {
     # A session that has just left a worktree holds nothing open there, so the in-use check can't protect it.
     if grep -qxF -- "$path" <<<"$spared"; then verdict=keep reason="named by --keep"; fi
     if [[ $verdict == keep ]]; then
-      echo "keep    $(display_path "$path"): $reason"
-    elif [[ $mode == show ]]; then
-      echo "would remove $(display_path "$path") and branch $branch: $reason"
+      kept+="keep"$'\t'"$(display_path "$path")"$'\t'"$branch"$'\t'"$reason"$'\n'
+      continue
+    fi
+    outcome=removed
+    if [[ $mode == show ]]; then
+      outcome="would remove"
       offered+="$path"$'\n'
     elif [[ -n $via_workbench ]]; then
       # Workbench removes the worktree, the merged branch and its own row; git alone would leave a dead row.
-      if refusal="$(bench remove "$via_workbench" 2>&1 </dev/null)"; then
-        echo "removed $(display_path "$path") and branch $branch: $reason"
-        removed=$((removed + 1))
-      else
-        echo "keep    $(display_path "$path"): Workbench refused: $(sed -n 1p <<<"$refusal")"
+      if ! refusal="$(bench remove "$via_workbench" 2>&1 </dev/null)"; then
+        outcome=keep reason="Workbench refused: $(sed -n 1p <<<"$refusal")"
       fi
-    else
-      git worktree remove "$path"
+    elif git worktree remove "$path"; then
       git branch --quiet -D "$branch"
-      echo "removed $(display_path "$path") and branch $branch: $reason"
-      removed=$((removed + 1))
+    else
+      outcome=keep reason="git worktree remove failed"
     fi
-  done 3< <(worktrees)
+    if [[ $outcome == removed ]]; then removed=$((removed + 1)); fi
+    removals+="$outcome"$'\t'"$(display_path "$path")"$'\t'"$branch"$'\t'"$reason"$'\n'
+  done 3< <(sorted_worktrees)
+  printf '%s' "$kept$removals" | column -t -s $'\t'
 }
 
 case "$1" in
