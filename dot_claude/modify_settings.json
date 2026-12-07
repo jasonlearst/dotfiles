@@ -6,7 +6,9 @@
 # agent or op directly. A tea api rule can't pin the method or the output file, since its * also
 # matches a later -X DELETE or -o <file>, so it's allowed only where tea acts as the agent.
 # Registers hooks/direnv-env.sh, which loads each command's .envrc, for SessionStart only: chezmoi
-# installs it wherever it manages this file. The rest stays machine-local.
+# installs it wherever it manages this file. Sets autoCompactWindow to 1M tokens, where "auto" compacted before it
+# dropped to 400k: sessions are short and compacted by hand. /autocompact still overrides it per model, in
+# modelSettings. The rest stays machine-local.
 input="$(cat)"
 [ -n "$input" ] || input='{}'
 activate="$HOME/.agent-identity/activate"
@@ -55,4 +57,5 @@ def drop_hook($event; $command):
       ])
   else . end
 # Its CwdChanged copy only ran the same line a second time; take it back out.
-| add_hook("SessionStart"; $direnv_hook) | drop_hook("CwdChanged"; $direnv_hook)'
+| add_hook("SessionStart"; $direnv_hook) | drop_hook("CwdChanged"; $direnv_hook)
+| .autoCompactWindow = 1000000'

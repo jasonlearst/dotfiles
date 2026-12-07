@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Checks the allow rules dot_claude/modify_settings.json gives ~/.claude/settings.json: the gh rules on every machine,
-# the tea rules, which name no login, only with the agent identity, the rules that named the agent's login gone, and
-# no change from a second run. Runs the script in throwaway homes, with and without the agent identity.
+# Checks what dot_claude/modify_settings.json gives ~/.claude/settings.json: the gh allow rules on every machine, the
+# tea rules, which name no login, only with the agent identity, the rules that named the agent's login gone,
+# autoCompactWindow at 1M tokens, and no change from a second run. Runs the script in throwaway homes, with and without
+# the agent identity.
 # Usage: claude-settings.test.sh [<chezmoi source>]   (default: the one this is in)
 set -euo pipefail
 
@@ -78,6 +79,12 @@ for machine in plain agent; do
   for rule in "${unwanted[@]}"; do if has "$home/once.json" "$rule"; then left+=" $rule"; fi; done
   if [[ -z $left ]]; then ok "$label: no tea rule it shouldn't have"; else fail "$label: has$left"; fi
 
+  if jq -e '.autoCompactWindow == 1000000' "$home/once.json" >/dev/null; then
+    ok "$label: autoCompactWindow is 1M tokens"
+  else
+    fail "$label: autoCompactWindow is $(jq -c '.autoCompactWindow' "$home/once.json")"
+  fi
+
   if has "$home/once.json" "$own"; then ok "$label: the owner's own rule stays"; else fail "$label: lost $own"; fi
 
   if jq -e '.permissions.allow | length == (unique | length)' "$home/once.json" >/dev/null; then
@@ -96,10 +103,11 @@ done
 
 empty="$tmp/agent/empty.json"
 printf '' | HOME="$tmp/agent" sh "$script" >"$empty"
-if has "$empty" "${everywhere[0]}" && has "$empty" "${agent_only[0]}"; then
-  ok "no settings.json yet: the rules are added"
+if has "$empty" "${everywhere[0]}" && has "$empty" "${agent_only[0]}" &&
+  jq -e '.autoCompactWindow == 1000000' "$empty" >/dev/null; then
+  ok "no settings.json yet: the rules and autoCompactWindow are added"
 else
-  fail "no settings.json yet: rules missing"
+  fail "no settings.json yet: rules or autoCompactWindow missing"
 fi
 
 exit "$status"
