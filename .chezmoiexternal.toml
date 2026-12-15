@@ -1,6 +1,6 @@
 {{- /*
   Map Go-style arch (.chezmoi.arch) to the Rust target triples used by most
-  release artifacts (eza, zellij, jj, mcfly, tere). amd64 -> x86_64,
+  release artifacts (bat, eza, zellij, jj, mcfly, tere). amd64 -> x86_64,
   arm64 -> aarch64. An arch that isn't listed maps to "", which matches no
   asset.
 
@@ -29,6 +29,15 @@
     url = {{ . | quote }}
     executable = true
     path = {{ printf "bob-linux-%s/bob" $bobArch | quote }}
+{{-   end }}
+{{- /* Not apt's: Debian and Ubuntu ship a bat too old for bat/config's --theme-dark. */}}
+{{-   with gitHubLatestReleaseAssetURL "sharkdp/bat" (printf "bat-v*-%s-unknown-linux-musl.tar.gz" $a) }}
+[".local/bin/bat"]
+    type = "archive-file"
+    url = {{ . | quote }}
+    executable = true
+    stripComponents = 1
+    path = "bat"
 {{-   end }}
 {{-   with gitHubLatestReleaseAssetURL "eza-community/eza" (printf "eza_%s-unknown-linux-gnu.tar.gz" $a) }}
 [".local/bin/eza"]
