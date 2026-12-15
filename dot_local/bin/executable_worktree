@@ -517,11 +517,19 @@ load_remote_state() {
   prs="$(pr_rows)" || die "can't read PRs from $FORGE ($REPO)"
   load_merged_heads
   load_workbench
-  open_files="$(lsof -n -P -Fpcn 2>/dev/null | awk '
+  local listing
+  listing="$(lsof -n -P -Fpcn 2>/dev/null)" || true
+  [[ -n $listing ]] || die "lsof returned nothing, so running processes can't be ruled out"
+  # Only the files inside a worktree: lsof lists the whole machine's, tens of thousands of lines on a busy Mac, and
+  # processes_in reads what's kept once for every worktree.
+  open_files="$(WORKTREE_PATHS="$(worktrees | cut -f1)" awk '
+    BEGIN { n = split(ENVIRON["WORKTREE_PATHS"], w, "\n"); for (i = 1; i <= n; i++) worktree[w[i]] = 1 }
     /^p/ { pid = substr($0, 2) }
     /^c/ { cmd = substr($0, 2) }
-    /^n/ { print cmd "(" pid ")\t" substr($0, 2) }')" || true
-  [[ -n $open_files ]] || die "lsof returned nothing, so running processes can't be ruled out"
+    /^n\// {
+      for (dir = substr($0, 2); dir != ""; sub("/[^/]*$", "", dir))
+        if (dir in worktree) { print cmd "(" pid ")\t" substr($0, 2); next }
+    }' <<<"$listing")"
 }
 
 processes_in() {
