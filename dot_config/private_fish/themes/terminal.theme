@@ -1,0 +1,36 @@
+# name: 'Terminal'
+#
+# Colors by ANSI name, so the terminal's theme decides the shades and fish
+# follows it, dark or light. The layout (cyan commands, blue directory, gray
+# comments) is the one the Nord colors used.
+
+fish_color_normal normal
+fish_color_command cyan
+fish_color_keyword blue
+fish_color_param normal
+fish_color_option brcyan
+fish_color_quote green
+fish_color_redirection magenta --bold
+fish_color_end blue
+fish_color_operator blue
+fish_color_escape yellow
+fish_color_error red
+fish_color_comment brblack --italics
+fish_color_autosuggestion brblack
+fish_color_valid_path --underline
+fish_color_cwd blue
+fish_color_cwd_root red
+fish_color_user green
+fish_color_host green
+fish_color_host_remote yellow
+fish_color_status red
+fish_color_cancel --reverse
+fish_color_match --background=brblue
+fish_color_search_match --reverse
+fish_color_selection --reverse
+fish_color_history_current --bold
+fish_pager_color_completion normal
+fish_pager_color_description yellow --italics
+fish_pager_color_prefix normal --bold --underline
+fish_pager_color_progress --reverse
+fish_pager_color_selected_background --reverse

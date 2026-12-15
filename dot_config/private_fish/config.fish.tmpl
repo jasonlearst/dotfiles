@@ -33,39 +33,9 @@ if status is-interactive
             eval (dircolors -c ~/.dir_colors)
         end
     end
-    # Colors by ANSI name, so fish takes them from the terminal's theme, dark or
-    # light, instead of fixed hex values. They're set here because config.fish
-    # runs after conf.d, where fish 4.3's upgrade froze the old hex colors.
-    set -g fish_color_normal normal
-    set -g fish_color_command cyan
-    set -g fish_color_keyword blue
-    set -g fish_color_param normal
-    set -g fish_color_option brcyan
-    set -g fish_color_quote green
-    set -g fish_color_redirection magenta --bold
-    set -g fish_color_end blue
-    set -g fish_color_operator blue
-    set -g fish_color_escape yellow
-    set -g fish_color_error red
-    set -g fish_color_comment brblack --italics
-    set -g fish_color_autosuggestion brblack
-    set -g fish_color_valid_path --underline
-    set -g fish_color_cwd blue
-    set -g fish_color_cwd_root red
-    set -g fish_color_user green
-    set -g fish_color_host green
-    set -g fish_color_host_remote yellow
-    set -g fish_color_status red
-    set -g fish_color_cancel --reverse
-    set -g fish_color_match --background=brblue
-    set -g fish_color_search_match --reverse
-    set -g fish_color_selection --reverse
-    set -g fish_color_history_current --bold
-    set -g fish_pager_color_completion normal
-    set -g fish_pager_color_description yellow --italics
-    set -g fish_pager_color_prefix normal --bold --underline
-    set -g fish_pager_color_progress --reverse
-    set -g fish_pager_color_selected_background --reverse
+    # Colors from themes/terminal.theme. Chosen here because config.fish runs
+    # after conf.d, where fish 4.3's upgrade froze the old hex colors.
+    fish_config theme choose terminal
     # fnm env picks Node for the folder the shell starts in, but hides a missing
     # .nvmrc version. The hook call offers to install it.
     if command --query fnm
