@@ -8,7 +8,9 @@ set -uo pipefail
 src="$(cd "${1:-$(dirname "$0")}" && pwd -P)" || exit 1
 tmp="$(mktemp -d)" || exit 1
 tmp="$(cd "$tmp" && pwd -P)" || exit 1
-trap 'rm -rf "$tmp"' EXIT
+test_labels=() test_pids=()
+# A background job ignores Ctrl-C, so leaving early stops the tests still running.
+trap 'kill ${test_pids[@]+"${test_pids[@]}"} 2>/dev/null; rm -rf "$tmp"' EXIT
 status=0
 
 ok() { echo "ok   $*"; }
@@ -29,6 +31,39 @@ if [[ $status != 0 ]]; then exit 1; fi
 if [[ -z ${CHEZMOI_GITHUB_ACCESS_TOKEN:-}${GITHUB_ACCESS_TOKEN:-}${GITHUB_TOKEN:-} ]] && command -v gh >/dev/null; then
   CHEZMOI_GITHUB_ACCESS_TOKEN=$(gh auth token --hostname github.com 2>/dev/null) && export CHEZMOI_GITHUB_ACCESS_TOKEN
 fi
+
+# start_test <label> <command...>: runs a test in the background, for report_tests to judge.
+start_test() {
+  local n=${#test_labels[@]}
+  test_labels+=("$1")
+  shift
+  "$@" </dev/null >"$tmp/test.$n" 2>&1 &
+  test_pids+=("$!")
+}
+
+report_tests() {
+  local i out
+  for i in "${!test_labels[@]}"; do
+    out="$tmp/test.$i"
+    if wait "${test_pids[i]}"; then
+      if grep -q '^skipped' "$out"; then
+        skip "test ${test_labels[i]}: $(grep -m1 '^skipped' "$out")"
+      else
+        ok "test ${test_labels[i]}"
+      fi
+    else
+      fail "test ${test_labels[i]}"
+      indent <"$out"
+    fi
+  done
+  test_pids=()
+}
+
+# The tests in tests/ need only the source, so they run while the rest is checked: worktree.test.sh alone takes
+# longer than all the rest.
+for t in "$src"/tests/*.test.*; do
+  if [[ -f $t ]]; then start_test "tests/${t##*/}" "$t" "$src"; fi
+done
 
 # name, os, arch, isWork, isWSL
 machines='mac darwin arm64 false false
@@ -251,21 +286,6 @@ if [[ -d $src/.github/workflows ]]; then
   fi
 fi
 
-# run_test <label> <command...>
-run_test() {
-  local label=$1 out
-  shift
-  if out=$("$@" </dev/null 2>&1); then
-    if grep -q '^skipped' <<<"$out"; then skip "test $label: $(grep -m1 '^skipped' <<<"$out")"; else ok "test $label"; fi
-  else
-    fail "test $label"
-    indent <<<"$out"
-  fi
-}
-
-for t in "$src"/tests/*.test.*; do
-  if [[ -f $t ]]; then run_test "tests/${t##*/}" "$t" "$src"; fi
-done
 # A test that sits beside the script it tests runs from the render, where both have their target names.
 for m in $rendered; do
   (cd "$tmp/$m/render" && find . -type f -name '*.test.*' | sed 's|^\./||')
@@ -273,11 +293,12 @@ done | awk '!seen[$0]++' >"$tmp/rendered-tests"
 while IFS= read -r t; do
   for m in $rendered; do
     if [[ -f $tmp/$m/render/$t ]]; then
-      run_test "$t, as $m renders it" "$tmp/$m/render/$t"
+      start_test "$t, as $m renders it" "$tmp/$m/render/$t"
       break
     fi
   done
 done <"$tmp/rendered-tests"
+report_tests
 
 if [[ $status != 0 ]]; then echo "Some checks failed."; fi
 exit "$status"
