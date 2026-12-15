@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# git dd: git difftool --dir-diff, after saying what the tool's left and right folders hold. Git hands the tool only
+# two temp folders, named left and right, so the tool can't show which revision is which.
+# Usage: git dd [<difftool options>] [<commit> [<commit>] | <commit>..<commit> | <commit>...<commit>] [--] [<path>...]
+set -euo pipefail
+
+is_commit() { git rev-parse -q --verify "${1:-HEAD}^{commit}" >/dev/null 2>&1; }
+
+is_rev() {
+  case $1 in
+    *...*) is_commit "${1%%...*}" && is_commit "${1#*...}" ;;
+    *..*) is_commit "${1%%..*}" && is_commit "${1#*..}" ;;
+    *) is_commit "$1" ;;
+  esac
+}
+
+name() {
+  local rev=${1:-HEAD} branch
+  if [[ $rev != HEAD ]]; then
+    echo "$rev"
+  elif branch=$(git symbolic-ref -q --short HEAD); then
+    echo "HEAD ($branch)"
+  else
+    echo "HEAD (detached at $(git rev-parse --short HEAD))"
+  fi
+}
+
+# fork_point <a> <b>: the left side of a...b, where b branched off a, and how far a has moved since.
+fork_point() {
+  local a=${1:-HEAD} b=${2:-HEAD} base newer
+  base=$(git merge-base "$a" "$b") || return 1
+  newer=$(git rev-list --count "$base..$a")
+  case $newer in
+    0) newer="$(name "$a") has no newer commits" ;;
+    1) newer="$(name "$a") has 1 newer commit not shown" ;;
+    *) newer="$(name "$a") has $newer newer commits not shown" ;;
+  esac
+  echo "$(name "$a") at $(git rev-parse --short "$base"), where $(name "$b") branched off ($newer)"
+}
+
+labels() {
+  local revs=() staged=false reverse=false paths=false arg left right
+  while (($#)); do
+    arg=$1
+    shift
+    case $arg in
+      --) break ;;
+      --cached | --staged) staged=true ;;
+      -R) reverse=true ;;
+      -t | --tool | -x | --extcmd) shift ;;
+      -*) ;;
+      *)
+        if ! $paths && is_rev "$arg"; then
+          revs+=("$arg")
+        elif [[ -e $arg ]]; then
+          paths=true
+        else
+          return 1
+        fi
+        ;;
+    esac
+  done
+
+  local index="the index (staged changes)" worktree="the working tree (files on disk)"
+  case ${#revs[@]} in
+    0)
+      if $staged; then left="$(name HEAD)" right=$index; else left=$index right=$worktree; fi
+      ;;
+    1)
+      case ${revs[0]} in
+        *...*)
+          left=$(fork_point "${revs[0]%%...*}" "${revs[0]#*...}") || return 1
+          right=$(name "${revs[0]#*...}")
+          ;;
+        *..*) left=$(name "${revs[0]%%..*}") right=$(name "${revs[0]#*..}") ;;
+        *)
+          left=$(name "${revs[0]}") right=$worktree
+          if $staged; then right=$index; fi
+          ;;
+      esac
+      ;;
+    2) left=$(name "${revs[0]}") right=$(name "${revs[1]}") ;;
+    *) return 1 ;;
+  esac
+  if $reverse; then set -- "$right" "$left"; else set -- "$left" "$right"; fi
+  printf 'left:  %s\nright: %s\n' "$1" "$2"
+}
+
+if git rev-parse --git-dir >/dev/null 2>&1; then labels "$@" >&2 || true; fi
+exec git difftool --dir-diff "$@"
