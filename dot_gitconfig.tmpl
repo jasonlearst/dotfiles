@@ -29,7 +29,9 @@
     d = difftool
 [difftool]
 	prompt = false
-{{- if lookPath "gh" }}
+{{- /* Not on a work machine, whose gh holds the personal account's token: work remotes on github.com would get it. Its
+  dotfiles clones get gh from ~/.gitconfig-personal instead. */}}
+{{- if and (not .isWork) (lookPath "gh") }}
 [credential "https://github.com"]
 	helper = 
 	helper = !{{ lookPath "gh" }} auth git-credential

@@ -2,4 +2,9 @@
 [user]
 	name = {{ .personalUser }}
 	email = {{ .personalEmail }}
+{{- /* gh holds a token only for this repo, so only this repo's clones ask it. The empty helper drops any set before. On
+  Linux, gh comes from .chezmoiexternal.toml in the same apply, so it may not be on PATH yet. */}}
+[credential "https://github.com"]
+	helper =
+	helper = !{{ lookPath "gh" | default (joinPath .chezmoi.homeDir ".local/bin" "gh") }} auth git-credential
 {{ end -}}

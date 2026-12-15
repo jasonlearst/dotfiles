@@ -30,6 +30,14 @@
     executable = true
     path = {{ printf "bob-linux-%s/bob" $bobArch | quote }}
 {{-   end }}
+{{-   with gitHubLatestReleaseAssetURL "cli/cli" (printf "gh_*_linux_%s.tar.gz" .chezmoi.arch) }}
+[".local/bin/gh"]
+    type = "archive-file"
+    url = {{ . | quote }}
+    executable = true
+    stripComponents = 1
+    path = "bin/gh"
+{{-   end }}
 {{-   with gitHubLatestReleaseAssetURL "eza-community/eza" (printf "eza_%s-unknown-linux-gnu.tar.gz" $a) }}
 [".local/bin/eza"]
     type = "archive-file"
