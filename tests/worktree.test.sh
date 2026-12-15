@@ -5,12 +5,23 @@
 set -euo pipefail
 
 src="$(cd "${1:-$(dirname "$0")/..}" && pwd -P)"
+# The forges run at once, each in its own throwaway clone, and print in turn. A background job ignores Ctrl-C, so
+# leaving early stops them.
 if [[ -z ${WORKTREE_FORGE:-} ]]; then
-  status=0
-  for forge in github gitea; do
-    echo "== $forge"
-    WORKTREE_FORGE=$forge "$0" "$src" || status=1
+  out="$(mktemp -d)"
+  forges=(github gitea) pids=()
+  trap 'kill ${pids[@]+"${pids[@]}"} 2>/dev/null || true; rm -rf "$out"' EXIT
+  for forge in "${forges[@]}"; do
+    WORKTREE_FORGE=$forge "$0" "$src" >"$out/$forge" 2>&1 &
+    pids+=("$!")
   done
+  status=0
+  for i in "${!forges[@]}"; do
+    wait "${pids[i]}" || status=1
+    echo "== ${forges[i]}"
+    cat "$out/${forges[i]}"
+  done
+  pids=()
   exit "$status"
 fi
 

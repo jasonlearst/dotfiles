@@ -13,7 +13,7 @@ The facts `/file-issue` and `/task` need about this repo. The process lives in t
 - **CI:** `.github/workflows/check.yml` runs `./check` on Linux and macOS for each pull request and each push to `main`.
 - **Checks:**
   1. **Fast**, every task, from the worktree root:
-     - `./check`, about two minutes, most of it `tests/worktree.test.sh`. It renders the branch for a personal and a work Mac, Linux on amd64 and arm64, WSL and a work Linux machine, checks the syntax of every script, lints with shellcheck and actionlint, and runs every test, all in throwaway homes. A new test goes in `tests/`, taking the source as its argument, or beside the script it tests, named `*.test.*`; `./check` finds both.
+     - `./check`, about a minute, most of it `tests/worktree.test.sh`, which runs while the rest is checked. It renders the branch for a personal and a work Mac, Linux on amd64 and arm64, WSL and a work Linux machine, checks the syntax of every script, lints with shellcheck and actionlint, and runs every test, all in throwaway homes. A new test goes in `tests/`, taking the source as its argument, or beside the script it tests, named `*.test.*`; `./check` finds both.
      - `chezmoi -S "$PWD" diff <target>…` for each target the change touches, such as `~/.config/fish/config.fish`, shows what applying the branch would change. `chezmoi diff <target>…` without `-S` shows the same for `main`; compare the two so drift already on this Mac isn't taken for the branch's change.
   2. **Owner**, the owner tier.
 - **Owner tier:** anything seen only in a live app or on another machine. Tag those criteria `[owner]` and name the machine. No runbook.
