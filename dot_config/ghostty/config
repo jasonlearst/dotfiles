@@ -1,4 +1,4 @@
-theme = "Nord"
+theme = light:Iceberg Light,dark:Iceberg Dark
 font-family = ""
 font-family = "Maple Mono NF"
 font-size = 12

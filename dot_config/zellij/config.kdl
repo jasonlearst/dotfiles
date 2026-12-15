@@ -282,7 +282,13 @@ load_plugins {
 // Choose the theme that is specified in the themes section.
 // Default: default
 // 
-theme "nord"
+theme "iceberg-dark"
+
+// Themes to use when the host terminal reports a dark or light color palette.
+// Both must be set for automatic switching; until the terminal reports, the
+// dark theme is used.
+theme_dark "iceberg-dark"
+theme_light "iceberg-light"
  
 // Choose the base input mode of zellij.
 // Default: normal

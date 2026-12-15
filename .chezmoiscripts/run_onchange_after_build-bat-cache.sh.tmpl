@@ -1,0 +1,19 @@
+#!/bin/bash
+#
+# Rebuild bat's cache whenever its custom themes change: bat only sees themes
+# in ~/.config/bat/themes after `bat cache --build`. The hash lines below tie
+# this script's content to the theme files so run_onchange_ re-fires.
+#
+# iceberg-dark hash: {{ include "dot_config/bat/themes/iceberg-dark.tmTheme" | sha256sum }}
+# iceberg-light hash: {{ include "dot_config/bat/themes/iceberg-light.tmTheme" | sha256sum }}
+
+set -eufo pipefail
+
+bat=$(command -v bat || command -v batcat || true)
+if [ -z "$bat" ]; then
+    echo "bat not installed; skipping theme cache."
+    exit 0
+fi
+
+echo "Rebuilding bat's theme cache..."
+"$bat" cache --build >/dev/null
