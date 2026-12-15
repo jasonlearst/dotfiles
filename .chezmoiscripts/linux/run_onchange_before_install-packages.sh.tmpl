@@ -9,13 +9,13 @@
 # adding other distros.
 #
 # Skipped on tools already provided as binaries by chezmoi externals
-# (eza, zellij, fzf, jj, mcfly, tere) to avoid PATH conflicts.
+# (bat, eza, zellij, fzf, jj, mcfly, tere) to avoid PATH conflicts.
 
 set -eufo pipefail
 
 PACKAGES=(
     fish tmux vim
-    bat ripgrep fd-find
+    ripgrep fd-find
     direnv jq htop
 )
 
@@ -26,17 +26,13 @@ case "{{ .chezmoi.osRelease.id | default "" }}|{{ .chezmoi.osRelease.idLike | de
         sudo apt-get update -qq
         sudo apt-get install -y "${PACKAGES[@]}"
 
-        # Ubuntu/Debian ship `bat` as `batcat` and `fd-find` as `fdfind`
-        # to avoid name conflicts. Symlink the canonical names into
-        # ~/.local/bin so config that calls `bat`/`fd` works.
+        # Ubuntu/Debian ship `fd-find` as `fdfind` to avoid a name
+        # conflict. Symlink the canonical name into ~/.local/bin so config
+        # that calls `fd` works.
         mkdir -p "$HOME/.local/bin"
-        for pair in "batcat:bat" "fdfind:fd"; do
-            src="${pair%%:*}"
-            dst="${pair##*:}"
-            if command -v "$src" >/dev/null 2>&1 && [ ! -e "$HOME/.local/bin/$dst" ]; then
-                ln -sf "$(command -v "$src")" "$HOME/.local/bin/$dst"
-            fi
-        done
+        if command -v fdfind >/dev/null 2>&1 && [ ! -e "$HOME/.local/bin/fd" ]; then
+            ln -sf "$(command -v fdfind)" "$HOME/.local/bin/fd"
+        fi
         ;;
     *)
         echo "Distro '{{ .chezmoi.osRelease.id | default "unknown" }}' not yet handled; skipping."

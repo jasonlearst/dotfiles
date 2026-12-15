@@ -47,6 +47,7 @@ tests
 {{ if or (ne .chezmoi.os "darwin") .isWork }}
 .agent-identity
 .local/bin/agent-*
+.local/bin/as-owner
 .chezmoiscripts/darwin/*agent-identity-setup*
 {{ end }}
 .agent-identity/ssh/id_ed25519_agent_*
