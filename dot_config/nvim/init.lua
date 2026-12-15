@@ -74,13 +74,23 @@ opt.statusline = table.concat({
   "%y %l:%v %p%% %L ",                    -- filetype, line:col, percent, length
 })
 
--- Nord-tinted mode colors, re-applied so they survive :colorscheme reloads.
+-- Iceberg mode colors for the current background, re-applied on :colorscheme
+-- reloads, which also happen when 'background' flips between dark and light.
+local status_colors = {
+  dark = { fg = "#161821", modes = {
+    StatusModeNormal = "#84a0c6", StatusModeInsert = "#b4be82",
+    StatusModeVisual = "#a093c7", StatusModeReplace = "#e27878",
+    StatusModeCommand = "#e2a478", StatusModeTerminal = "#89b8c2",
+  } },
+  light = { fg = "#e8e9ec", modes = {
+    StatusModeNormal = "#2d539e", StatusModeInsert = "#668e3d",
+    StatusModeVisual = "#7759b4", StatusModeReplace = "#cc517a",
+    StatusModeCommand = "#c57339", StatusModeTerminal = "#3f83a6",
+  } },
+}
 local function set_status_hl()
-  local fg, modes = "#2e3440", {
-    StatusModeNormal = "#81a1c1", StatusModeInsert = "#a3be8c",
-    StatusModeVisual = "#b48ead", StatusModeReplace = "#bf616a",
-    StatusModeCommand = "#ebcb8b", StatusModeTerminal = "#8fbcbb",
-  }
+  local colors = status_colors[vim.o.background] or status_colors.dark
+  local fg, modes = colors.fg, colors.modes
   for name, bg in pairs(modes) do
     vim.api.nvim_set_hl(0, name, { fg = fg, bg = bg, bold = true })
   end
@@ -129,14 +139,14 @@ end
 vim.opt.rtp:prepend(lazypath)
 
 require("lazy").setup({
-  -- nord colorscheme (replaces fork-nord-vim)
+  -- iceberg colorscheme; picks its dark or light variant from 'background',
+  -- which Neovim sets from the terminal's background color at startup
   {
-    "gbprod/nord.nvim",
+    "cocopon/iceberg.vim",
     lazy = false,
     priority = 1000,
     config = function()
-      require("nord").setup({})
-      pcall(vim.cmd.colorscheme, "nord")
+      pcall(vim.cmd.colorscheme, "iceberg")
     end,
   },
 
