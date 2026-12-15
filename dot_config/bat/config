@@ -4,9 +4,11 @@
 
 # Specify desired highlighting theme (e.g. "TwoDark"). Run `bat --list-themes`
 # for a list of all available themes
-# "base16" draws with the terminal's own 16 colors, so bat follows its theme,
-# dark or light. bat ships no Iceberg theme.
---theme="base16"
+# Iceberg, dark or light to match the terminal's background (--theme=auto, the
+# default). The themes live in themes/; bat only sees them after
+# `bat cache --build`, which a chezmoi script runs when they change.
+--theme-dark="iceberg-dark"
+--theme-light="iceberg-light"
 
 # Enable this to use italic text on the terminal. This is not supported on all
 # terminal emulators (like tmux, by default):
