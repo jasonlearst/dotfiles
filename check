@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks a chezmoi source: renders it for each kind of machine, checks the syntax of everything that renders, lints
-# the shell scripts and workflows when shellcheck and actionlint are installed, and runs every test. Uses throwaway
+# the shell scripts and workflows when shellcheck and actionlint are installed, and runs every test. zsh's files and
+# tests only run where zsh is installed. Uses throwaway
 # homes and configs, never the live ones. Exits non-zero when any check fails.
 # Usage: ./check [<chezmoi source>]   (default: the one this is in)
 set -uo pipefail
@@ -22,10 +23,27 @@ fail() {
 indent() { sed 's/^/     /'; }
 tab=$'\t'
 
-for tool in chezmoi git jq zsh fish; do
+for tool in chezmoi git jq fish; do
   command -v "$tool" >/dev/null || fail "$tool isn't installed"
 done
 if [[ $status != 0 ]]; then exit 1; fi
+
+# The renders and tests pass --override-data and --override-data-file, which came in 2.66.0. A dev build has no
+# version to compare, so it's let through.
+min_chezmoi=2.66.0
+have_chezmoi=$(chezmoi --version | sed -nE 's/^chezmoi version v?([0-9]+\.[0-9]+\.[0-9]+).*/\1/p')
+if [[ -n $have_chezmoi ]]; then
+  IFS=. read -r have_major have_minor have_patch <<<"$have_chezmoi"
+  IFS=. read -r min_major min_minor min_patch <<<"$min_chezmoi"
+  if ((have_major < min_major || (have_major == min_major && (have_minor < min_minor ||
+    (have_minor == min_minor && have_patch < min_patch))))); then
+    fail "chezmoi $have_chezmoi is older than $min_chezmoi: run chezmoi upgrade, or upgrade it the way it was installed"
+    exit 1
+  fi
+fi
+
+has_zsh=false
+if command -v zsh >/dev/null; then has_zsh=true; fi
 
 # chezmoi's GitHub template functions get 60 requests an hour without a token, and a run makes about twenty.
 if [[ -z ${CHEZMOI_GITHUB_ACCESS_TOKEN:-}${GITHUB_ACCESS_TOKEN:-}${GITHUB_TOKEN:-} ]] && command -v gh >/dev/null; then
@@ -240,8 +258,13 @@ if ! command -v shasum >/dev/null; then hash=sha1sum; fi
 : >"$tmp/shellcheck"
 checked=0
 syntax_failed=0
+zsh_skipped=0
 while IFS= read -r f; do
   shell=$(shell_of "$f")
+  if [[ $shell == zsh ]] && ! $has_zsh; then
+    zsh_skipped=$((zsh_skipped + 1))
+    continue
+  fi
   case $shell in
   fish) parse=(fish --no-execute) ;;
   zsh | bash | sh) parse=("$shell" -n) ;;
@@ -257,6 +280,7 @@ while IFS= read -r f; do
   fi
 done <"$tmp/files"
 if [[ $syntax_failed == 0 ]]; then ok "syntax: $checked scripts"; fi
+if [[ $zsh_skipped != 0 ]]; then skip "syntax (zsh): $zsh_skipped scripts, as zsh isn't installed"; fi
 
 if command -v shellcheck >/dev/null; then
   shellcheck_failed=0
@@ -293,6 +317,10 @@ done | awk '!seen[$0]++' >"$tmp/rendered-tests"
 while IFS= read -r t; do
   for m in $rendered; do
     if [[ -f $tmp/$m/render/$t ]]; then
+      if [[ $(shell_of "$tmp/$m/render/$t") == zsh ]] && ! $has_zsh; then
+        skip "test $t: zsh isn't installed"
+        break
+      fi
       start_test "$t, as $m renders it" "$tmp/$m/render/$t"
       break
     fi
