@@ -9,7 +9,8 @@
 
 set -eufo pipefail
 
-bat=$(command -v bat || command -v batcat || true)
+# The externals' bat first on Linux: it refuses a cache an older bat, like apt's batcat, built.
+bat=$(command -v "$HOME/.local/bin/bat" || command -v bat || true)
 if [ -z "$bat" ]; then
     echo "bat not installed; skipping theme cache."
     exit 0
