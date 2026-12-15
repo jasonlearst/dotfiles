@@ -88,4 +88,12 @@
     executable = true
     path = "zoxide"
 {{-   end }}
+{{-   with gitHubLatestReleaseAssetURL "cli/cli" (printf "gh_*_linux_%s.tar.gz" .chezmoi.arch) }}
+[".local/bin/gh"]
+    type = "archive-file"
+    url = {{ . | quote }}
+    executable = true
+    stripComponents = 1
+    path = "bin/gh"
+{{-   end }}
 {{- end -}}
