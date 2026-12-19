@@ -56,7 +56,8 @@ worktree <issue> <issue>...
   titles without Claude. When the lead already has a branch or worktree, the others join it.
 
   It reads every issue before it makes anything, and makes nothing when one can't be read, when one is closed and
-  isn't let through as above, or when another than the lead already has a branch of its own. Afterwards
+  isn't let through as above, or when another than the lead already has a branch of its own. When only a branch's
+  name says so, as feat/2-factor-login does for issue 2, it asks or takes --yes, as for a closed issue. Afterwards
   worktree <issue> with any of them finds this worktree.
 
 worktree <name> <branch>
@@ -69,7 +70,8 @@ worktree issues
   A number in a name may not be an issue, as in feat/2-factor-login. It fails when there's none of these, and in the
   primary checkout. /task runs it when it's given no number.
 
-  worktree issues <issue>... records the list, in place of any earlier one, and says which issues that drops.
+  worktree issues <issue>... records the list, in place of any earlier one, and says which issues that drops. From
+  then on the list decides which issues the branch is for, whatever its name and folder say.
   worktree <issue> records it too. It's kept in git config as branch.<branch>.issues, so it goes when the branch does,
   and stays on this machine.
 
@@ -285,12 +287,24 @@ numbers() {
 issue_list() { tr -s ' ' '\n' <<<"$*" | sed 's/^#//' | awk 'NF && !seen[$0]++' | paste -sd ' ' -; }
 
 recorded_issues() { git config --get "branch.$1.issues" || true; }
+listed() { [[ " $1 " == *" $2 "* ]]; }
+
+# The branch a worktree is on, or is rebasing: a rebase detaches HEAD until it ends.
+branch_in() {
+  local branch state file
+  branch="$(git -C "$1" branch --show-current)"
+  for state in rebase-merge rebase-apply; do
+    file="$(git -C "$1" rev-parse --path-format=absolute --git-path "$state/head-name")"
+    if [[ -z $branch && -f $file ]]; then branch="$(sed -n 's#^refs/heads/##p' "$file")"; fi
+  done
+  echo "$branch"
+}
 
 # Adds to a worktree's recorded issues the ones it lacks.
 add_issues() {
   local path="$1" branch recorded issues
   shift
-  branch="$(git -C "$path" branch --show-current)"
+  branch="$(branch_in "$path")"
   if [[ -z $branch ]]; then echo "Didn't record it for issue $*: detached HEAD" >&2; return; fi
   recorded="$(recorded_issues "$branch")"
   issues="$(issue_list "$recorded" "$@")"
@@ -325,15 +339,24 @@ recorded_branches() {
   done
 }
 
+# The branch an issue already has. Once a branch has a recorded list, that decides, whatever its name and folder say.
 issue_branch() {
+  local branch recorded
   # awk reads to the end. head would close the pipe on the second for-each-ref, and pipefail then ends the script
   # with SIGPIPE before it has said anything.
   {
     worktrees | awk -F'\t' -v p="$primary/.claude/worktrees/task-$1" '$1 == p && $2 != "-" { print $2 }'
     recorded_branches "$1"
     git for-each-ref --format='%(refname:lstrip=2)' "refs/heads/*/$1-*"
-    git for-each-ref --format='%(refname:lstrip=3)' "refs/remotes/origin/*/$1-*"
-  } | awk 'NR == 1'
+    git for-each-ref --format='%(refname:lstrip=3)' "refs/remotes/origin/*/$1-*" | while IFS= read -r branch; do
+      # A fetch keeps the ref of a branch that origin has since deleted, as it may once a PR merges.
+      if ! git show-ref --quiet --verify "refs/heads/$branch" \
+        && [[ -n $(git ls-remote --heads origin "refs/heads/$branch" </dev/null) ]]; then echo "$branch"; fi
+    done
+  } | while IFS= read -r branch; do
+    recorded="$(recorded_issues "$branch")"
+    if [[ -z $recorded ]] || listed "$recorded" "$1"; then echo "$branch"; fi
+  done | awk 'NR == 1'
 }
 
 cmd_new() {
@@ -347,7 +370,7 @@ cmd_new() {
 
 # make_worktree <folder> <branch> [<issue>...], the lead issue first.
 make_worktree() {
-  local path="$primary/.claude/worktrees/$1" branch="$2" issue="${3:-}" existing other
+  local path="$primary/.claude/worktrees/$1" branch="$2" issue="${3:-}" existing other recorded
   shift 2
   git check-ref-format --branch "$branch" >/dev/null 2>&1 || die "not a branch name: $branch"
 
@@ -367,6 +390,11 @@ make_worktree() {
   if [[ -n $existing && ! -d $existing ]]; then
     die "$existing is registered for $branch but its directory is missing. If it's gone for good, run git worktree prune (unlock it first if it's locked), then retry."
   elif [[ -n $existing ]]; then
+    other="$(branch_in "$existing")"
+    recorded="$(recorded_issues "$other")"
+    if [[ -n $issue && -n $recorded && $other != "$branch" ]] && ! listed "$recorded" "$issue"; then
+      die "$existing is for issue $recorded now, so $issue can't have that folder. To put it back, run worktree issues $recorded $issue there. For a worktree of its own, run worktree <name> <branch>, then /task $issue in it."
+    fi
     echo "Reusing $existing" >&2
     path="$existing"
   elif git show-ref --quiet --verify "refs/heads/$branch"; then
@@ -483,8 +511,16 @@ cmd_issue() {
   own="$(issue_branch "${issues[0]}")"
   for issue in "${issues[@]}"; do
     other="$(issue_branch "$issue")"
-    [[ -z $other || $other == "$own" || $other == "$branch" ]] \
-      || die "issue $issue already has branch $other, so nothing was made. Work it there, or leave it out."
+    if [[ -z $other || $other == "${own:-$branch}" ]]; then continue; fi
+    if [[ -n $(recorded_issues "$other") ]]; then
+      die "issue $issue already has branch $other, so nothing was made. Work it there, or leave it out."
+    elif [[ -n $yes ]]; then
+      echo "$other looks like issue $issue's branch; going on, as --yes says" >&2
+    elif on_terminal; then
+      ask "$other looks like issue $issue's branch. Go on without it? [y/N] " || die "nothing made"
+    else
+      die "issue $issue already has branch $other, so nothing was made. Work it there or leave it out, or pass --yes if that branch is for something else."
+    fi
   done
   if [[ -z $branch && -n $own ]]; then
     echo "Issue ${issues[0]} already has branch $own; using it" >&2
@@ -544,7 +580,7 @@ cmd_issues() {
   local path branch recorded issues issue dropped=""
   refuse_primary issues
   path="$(git rev-parse --show-toplevel)"
-  branch="$(git branch --show-current)"
+  branch="$(branch_in "$path")"
   recorded="$(recorded_issues "$branch")"
 
   if [[ $# -gt 0 ]]; then
@@ -553,7 +589,7 @@ cmd_issues() {
     issues="$(issue_list "$@")"
     git config "branch.$branch.issues" "$issues"
     for issue in $recorded; do
-      if [[ " $issues " != *" $issue "* ]]; then dropped+=" $issue"; fi
+      if ! listed "$issues" "$issue"; then dropped+=" $issue"; fi
     done
     echo "Recorded for $branch${dropped:+, which no longer has$dropped}" >&2
     echo "$issues"

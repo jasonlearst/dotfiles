@@ -685,6 +685,65 @@ same "a number and a branch is still worktree <name> <branch>" "$(branch_of 118)
 wt plain docs/plain >/dev/null 2>&1 || true
 same "and a worktree without an issue records none" "$(list_of docs/plain)" ""
 
+# An issue's number in a name isn't proof the branch is its own; a recorded list is.
+issue 129 OPEN bug 'New work'
+issue 131 OPEN bug 'A number in a name'
+git branch --quiet feat/131-factor-login origin/main
+if output="$(wt 129 131 2>&1)"; then fail "a branch that may be the issue's own was passed over"; else expect "a branch that only looks like the issue's own says how to go on" "already has branch feat/131-factor-login.*pass --yes"; fi
+made_nothing "a branch that only looks like another issue's" 129
+wt 129 131 --yes >/dev/null 2>&1 || true
+same "--yes goes on past it" "$(list_of "$(branch_of 129)")" "129 131"
+output="$(wt 131 2>&1)"
+expect "and the recorded worktree is then the issue's" "Reusing .*/task-129$"
+issue 132 OPEN bug 'Another lead'
+if output="$(wt 132 131 --yes 2>&1)"; then fail "--yes took an issue off another worktree's list"; else expect "--yes doesn't get past a recorded list" "issue 131 already has branch fix/129-"; fi
+made_nothing "an issue on a recorded list" 132
+
+git branch --quiet fix/133-merged-and-deleted origin/main
+git push --quiet origin fix/133-merged-and-deleted
+git branch --quiet -D fix/133-merged-and-deleted
+git_quiet -C "$tmp/other" push origin --delete fix/133-merged-and-deleted
+issue 133 OPEN bug 'Left open by its merged PR'
+same "a deleted branch's remote ref is still here" "$(git for-each-ref --format='%(refname:lstrip=3)' 'refs/remotes/origin/*/133-*')" fix/133-merged-and-deleted
+wt 132 133 >/dev/null 2>&1 || true
+same "but doesn't count as the issue's branch" "$(list_of "$(branch_of 132)")" "132 133"
+
+issue 134 OPEN bug 'Has a worktree'
+issue 135 OPEN bug 'Has one too'
+wt 134 >/dev/null 2>&1 || true
+wt 135 >/dev/null 2>&1 || true
+if output="$(wt 134 135 --branch fix/135-has-one-too 2>&1)"; then fail "--branch put another worktree's issue on the lead's"; else expect "--branch naming the other issue's branch doesn't move it to the lead's" "issue 135 already has branch fix/135-has-one-too"; fi
+same "and neither list changes" "$(list_of fix/134-has-a-worktree) $(list_of fix/135-has-one-too)" "134 135"
+
+# Taken off a list, an issue isn't that worktree's any more, whatever the names say.
+issue 136 OPEN bug 'Taken off'
+issue 137 OPEN bug 'Stays on'
+wt 136 137 >/dev/null 2>&1 || true
+off_wt="$tmp/repo/.claude/worktrees/task-136"
+issues_in "$off_wt" 137 >/dev/null || true
+if output="$(wt 136 2>&1)"; then fail "an issue went back on a list it was taken off"; else expect "the folder's own issue, taken off, is refused" "task-136 is for issue 137 now"; fi
+same "and stays off" "$(issues_in "$off_wt")" 137
+output="$(wt 137 2>&1)"
+expect "the one that stayed still finds it" "Reusing .*/task-136$"
+issue 138 OPEN bug 'Not the number in the name'
+named_off="$(outside named-off feat/138-factor-login)"
+issues_in "$named_off" 139 >/dev/null || true
+wt 138 >/dev/null 2>&1 || true
+same "a name whose branch lists other issues isn't matched" "$(branch_of 138)" fix/138-not-the-number-in-the-name
+same "and its list is left alone" "$(issues_in "$named_off")" 139
+
+# A rebase detaches HEAD, and the list is still the branch's.
+issue 140 OPEN bug 'Being rebased'
+issue 141 OPEN bug 'Along with it'
+rebased="$(wt 140 141 2>/dev/null)"
+commit_in "$rebased" work
+git_quiet -C "$rebased" -c sequence.editor="sed -i.bak 's/^pick/edit/'" rebase -i --keep-empty HEAD~1 || true
+same "a rebase is under way, with HEAD detached" "$(git -C "$rebased" branch --show-current)" ""
+same "worktree issues still has the whole list" "$(issues_in "$rebased")" "140 141"
+same "and records to the branch" "$(issues_in "$rebased" 140 141 142) $(list_of fix/140-being-rebased-along-with-it)" "140 141 142 140 141 142"
+git_quiet -C "$rebased" rebase --abort
+same "which has it once the rebase ends" "$(issues_in "$rebased")" "140 141 142"
+
 gone_wt="$(wt 119 chore/119-case 2>/dev/null)"
 commit_in "$gone_wt" work
 printf '119\tMERGED\tchore/119-case\t%s\n' "$(pushed_head "$gone_wt")" >>"$pr_rows"
@@ -730,6 +789,14 @@ if command -v python3 >/dev/null; then
   if exists .claude/worktrees/task-88; then fail "answering no made the worktree"; else echo "ok    answering no makes nothing"; fi
   output="$(on_terminal y bash "$script" 88)" || true
   same "answering yes makes it" "$(branch_of 88)" fix/88-closed-asked-on-a-terminal
+
+  issue 143 OPEN bug 'Asked about a branch'
+  issue 144 OPEN bug 'Its number is in a name'
+  git branch --quiet feat/144-in-a-name origin/main
+  if output="$(on_terminal n bash "$script" 143 144)"; then fail "a no about another branch went ahead"; else expect "a branch that may be another issue's asks on a terminal" "feat/144-in-a-name looks like issue 144's branch"; fi
+  made_nothing "answering no to it" 143
+  output="$(on_terminal y bash "$script" 143 144)" || true
+  same "answering yes goes on" "$(list_of "$(branch_of 143)")" "143 144"
 
   asked="$(task 20)"; commit_in "$asked" work; pr 20 MERGED "$(pushed_head "$asked")"
   output="$(on_terminal n bash "$script" clean)"
