@@ -1,16 +1,16 @@
 # dotfiles
 
-The chezmoi source for the owner's dotfiles, applied on macOS, Linux and WSL, on personal and work machines. `README.md` covers installing, and the backlog is the repo's GitHub issues.
+The chezmoi source for the owner's dotfiles, applied on macOS, Linux and WSL, on personal and work machines. `README.md` covers installing, and the backlog is the repo's Gitea issues. The work happens on Gitea, and `main` on GitHub is its public copy.
 
 ## Tasks
 
 The facts `/file-issue` and `/task` need about this repo. The process lives in those skills.
 
-- **Forge:** GitHub `jasonlearst/dotfiles`.
+- **Forge:** Gitea `jasonlearst/dotfiles`. GitHub `jasonlearst/dotfiles` is a copy for the machines that can't reach Gitea: nothing is filed, opened or merged there ([GitHub's copy](#githubs-copy)).
 - **Assign:** no.
-- **Visibility:** public, and so is every tracked file. Git's name and email come from chezmoi data (`.user`, `.email`, prompted by `.chezmoi.toml.tmpl`), and the ssh config's personal hosts are age-encrypted (`README.md`, Personal hosts), so no addresses or host names land in the repo. Don't name them in a plaintext file or a commit message.
+- **Visibility:** private for issues, PRs and their comments, which never leave Gitea, so they aren't sanitized. Public for every tracked file, commit message and branch name, which reach GitHub with the merge, so sanitize those. Git's name and email come from chezmoi data (`.user`, `.email`, prompted by `.chezmoi.toml.tmpl`), and the ssh config's personal hosts are age-encrypted (`README.md`, Personal hosts), so no addresses or host names land in the repo, Gitea's included. Don't name them in a plaintext file or a commit message. `.gitea/public-commits` checks each commit's author, committer and trailer addresses, and looks for Gitea's domain, on each PR and again before `main` goes to GitHub.
 - **Labels:** `bug`, `enhancement`, `chore`.
-- **CI:** `.github/workflows/check.yml` runs `./check` on Linux and macOS for each pull request and each push to `main`.
+- **CI:** `.gitea/workflows/check.yml` runs `./check` on Linux for each PR. After the merge, `.gitea/workflows/publish.yml` pushes `main` to GitHub, where `.github/workflows/check.yml` runs `./check` on Linux and macOS.
 - **Checks:**
   1. **Fast**, every task, from the worktree root:
      - `./check`, about a minute, most of it `tests/worktree.test.sh`, which runs while the rest is checked. It renders the branch for a personal and a work Mac, Linux on amd64 and arm64, WSL and a work Linux machine, checks the syntax of every script, lints with shellcheck and actionlint, and runs every test, all in throwaway homes. A new test goes in `tests/`, taking the source as its argument, or beside the script it tests, named `*.test.*`; `./check` finds both. It needs chezmoi 2.66 or later, git, jq and fish; without zsh, shellcheck or actionlint it skips what needs them and says so, and CI runs it with all three.
@@ -18,8 +18,14 @@ The facts `/file-issue` and `/task` need about this repo. The process lives in t
   2. **Owner**, the owner tier.
 - **Owner tier:** anything seen only in a live app or on another machine. Tag those criteria `[owner]` and name the machine. No runbook.
   - On this Mac: the shell prompt, abbreviations and keybindings, tmux, nvim and vim, Ghostty, macOS defaults, and `run_onchange_` scripts (which install packages). The owner applies the branch's targets with `chezmoi -S <worktree> apply <target>…`, then opens a new shell or app. That leaves the home dir ahead of `main` until the merge; `chezmoi apply <target>…` from `main` puts it back if the branch is dropped.
-  - On Linux, WSL or a work machine: `./check` renders for each, so only behaviour seen live is left. The owner clones the PR's branch there, `git clone -b <branch> https://github.com/jasonlearst/dotfiles.git <dir>`, and runs `chezmoi -S <dir> apply <target>…`; `chezmoi apply <target>…` puts it back.
+  - On Linux, WSL or a work machine: `./check` renders for each, so only behaviour seen live is left. Those machines read GitHub, where the PR's branch isn't: with the owner's OK, `git push github <branch>`, and delete it there after the merge. The owner clones it there, `git clone -b <branch> https://github.com/jasonlearst/dotfiles.git <dir>`, and runs `chezmoi -S <dir> apply <target>…`; `chezmoi apply <target>…` puts it back.
 - **Docs:** `README.md`, when installing or bootstrapping changes; the help text in `dot_local/bin/executable_worktree`, and the skills under `dot_claude/skills/` that call it, when `worktree`'s behaviour changes.
+
+### GitHub's copy
+
+- `origin` is Gitea and `github` is GitHub. `main` changes only through a PR on Gitea. GitHub refuses any push to its `main` but the publish job's, which never forces: if it fails because GitHub's `main` has commits Gitea's doesn't, find out where they came from before anything else.
+- A change made on a machine that can't reach Gitea arrives as a branch on GitHub. Bring it over with `git fetch github && git push origin github/<branch>:refs/heads/<branch>`, open its PR on Gitea, and delete GitHub's branch once it's merged.
+- Gitea's merge button takes its message from `.gitea/default_merge_message/`, because its own default links to Gitea.
 
 ### Working in a chezmoi source
 

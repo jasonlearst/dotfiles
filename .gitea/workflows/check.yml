@@ -1,0 +1,47 @@
+name: check
+
+# Pull requests only: GitHub checks main, on Linux and macOS, once publish.yml has pushed it there.
+on:
+  pull_request:
+
+jobs:
+  public-commits:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the commits can be public
+        run: .gitea/public-commits "origin/$BASE" "$HEAD"
+        env:
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          PUBLIC_EMAILS: ${{ vars.PUBLIC_EMAILS }}
+          PRIVATE_HOST: ${{ github.server_url }}
+
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A test reads the commit that first shipped a file.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install what the tests and linters need
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y direnv fish jq lsof shellcheck zsh
+          curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash |
+            sudo bash -s -- latest /usr/local/bin
+      - name: Install chezmoi
+        run: |
+          sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >>"$GITHUB_PATH"
+      - name: Check
+        run: ./check
+        env:
+          # Linux renders ask GitHub for each tool's latest release. Gitea's own token is in GITHUB_TOKEN, which
+          # GitHub would refuse. Without GH_READ_TOKEN the requests are anonymous, which allows 60 an hour.
+          CHEZMOI_GITHUB_ACCESS_TOKEN: ${{ secrets.GH_READ_TOKEN }}
+          GITHUB_TOKEN: ""

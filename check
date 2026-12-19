@@ -252,6 +252,7 @@ if ! command -v shasum >/dev/null; then hash=sha1sum; fi
 {
   for m in $rendered; do find "$tmp/$m/render" -type f; done
   echo "$src/check"
+  if [[ -d $src/.gitea ]]; then find "$src/.gitea" -type f; fi
   if [[ -d $src/tests ]]; then find "$src/tests" -type f; fi
 } | tr '\n' '\0' | xargs -0 "$hash" | awk '!seen[substr($0, 1, 40)]++ { print substr($0, 43) }' >"$tmp/files"
 
@@ -299,11 +300,15 @@ else
   skip "shellcheck isn't installed"
 fi
 
-if [[ -d $src/.github/workflows ]]; then
+workflows=()
+for f in "$src"/.gitea/workflows/*.y*ml "$src"/.github/workflows/*.y*ml; do
+  if [[ -f $f ]]; then workflows+=("${f#"$src/"}"); fi
+done
+if [[ ${#workflows[@]} != 0 ]]; then
   if ! command -v actionlint >/dev/null; then
     skip "actionlint isn't installed"
-  elif out=$(cd "$src" && actionlint .github/workflows/*.y*ml 2>&1); then
-    ok "actionlint: .github/workflows"
+  elif out=$(cd "$src" && actionlint "${workflows[@]}" 2>&1); then
+    ok "actionlint: ${#workflows[@]} workflows"
   else
     fail "actionlint"
     indent <<<"$out"

@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Checks that commits can go to the public copy on GitHub: every author, committer and trailer address is one the
+# owner makes public, and neither the messages nor the changes name the private domain Gitea is on. It names the
+# commit and what's wrong with it, never the address.
+# Usage: PUBLIC_EMAILS="<address> ..." PRIVATE_HOST=<Gitea's host or URL> public-commits <base> <head>
+set -euo pipefail
+
+base=$1 head=$2
+if [[ -z ${PUBLIC_EMAILS:-} ]]; then
+  echo "FAIL PUBLIC_EMAILS is empty: set it in the repo's settings, under Actions, Variables" >&2
+  exit 1
+fi
+if [[ -z ${PRIVATE_HOST:-} ]]; then
+  echo "FAIL PRIVATE_HOST is empty" >&2
+  exit 1
+fi
+# git.example.net stands for all of example.net, but git.local only for itself.
+domain=${PRIVATE_HOST#*://}
+domain=${domain%%[:/]*}
+if [[ ${domain#*.} == *.* ]]; then domain=${domain#*.}; fi
+
+public() {
+  local address
+  case $1 in noreply@* | *@users.noreply.github.com) return 0 ;; esac
+  for address in ${PUBLIC_EMAILS//,/ }; do
+    if [[ $(tr '[:upper:]' '[:lower:]' <<<"$address") == "$(tr '[:upper:]' '[:lower:]' <<<"$1")" ]]; then return 0; fi
+  done
+  return 1
+}
+
+status=0
+fail() {
+  echo "FAIL $(git log -1 --format='%h %s' "$1"): $2" >&2
+  status=1
+}
+
+commits=$(git rev-list --reverse "$base..$head")
+count=0
+for c in $commits; do
+  count=$((count + 1))
+  if ! public "$(git log -1 --format=%ae "$c")"; then fail "$c" "the author's address isn't in PUBLIC_EMAILS"; fi
+  if ! public "$(git log -1 --format=%ce "$c")"; then fail "$c" "the committer's address isn't in PUBLIC_EMAILS"; fi
+  while IFS= read -r address; do
+    if [[ -n $address ]] && ! public "$address"; then fail "$c" "a trailer's address isn't in PUBLIC_EMAILS"; fi
+  done < <(git log -1 --format='%(trailers:only)' "$c" | grep -oE '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+' || true)
+  if git log -1 --format=%B "$c" | grep -qiF -- "$domain"; then fail "$c" "its message names the private domain"; fi
+  if git show --format= --text --unified=0 "$c" | grep '^+' | grep -iF -- "$domain" >/dev/null; then
+    fail "$c" "its changes name the private domain"
+  fi
+done
+
+if [[ $status == 0 ]]; then echo "ok   $count commits can be public"; fi
+exit "$status"

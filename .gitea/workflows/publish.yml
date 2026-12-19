@@ -1,0 +1,41 @@
+name: publish
+
+# GitHub's main is a public copy of this one, for the machines that can't reach Gitea. Gitea's own push mirror would
+# force it and delete the branches those machines push there, so this pushes main alone, and never forces it.
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: publish
+
+jobs:
+  github:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Push main to GitHub
+        run: |
+          git fetch --quiet https://github.com/jasonlearst/dotfiles.git main
+          copy=$(git rev-parse FETCH_HEAD)
+          if git merge-base --is-ancestor HEAD "$copy"; then
+            echo "GitHub already has $(git rev-parse --short HEAD)"
+            exit
+          fi
+          if ! git merge-base --is-ancestor "$copy" HEAD; then
+            echo "GitHub's main has commits this one doesn't, so it can't be pushed without losing them" >&2
+            exit 1
+          fi
+          .gitea/public-commits "$copy" HEAD
+          install -m 700 -d ~/.ssh
+          (umask 077 && printf '%s\n' "$DEPLOY_KEY" >~/.ssh/github)
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' >>~/.ssh/known_hosts
+          GIT_SSH_COMMAND='ssh -i ~/.ssh/github -o IdentitiesOnly=yes' \
+            git push git@github.com:jasonlearst/dotfiles.git HEAD:refs/heads/main
+        env:
+          DEPLOY_KEY: ${{ secrets.MIRROR_DEPLOY_KEY }}
+          PUBLIC_EMAILS: ${{ vars.PUBLIC_EMAILS }}
+          PRIVATE_HOST: ${{ github.server_url }}
