@@ -58,6 +58,12 @@ commit -m one -m "Reviewed-on: https://git.private.example/me/repo/pulls/1"
 try "Gitea's link in a message fails" fail "message names"
 commit -m one -m "ssh.Private.example"
 try "another host on the domain fails" fail "message names"
+{ printf 'one\n\nssh.private.example\n\n' && yes "a long message" | head -n 20000; } >long || true
+git commit -q --allow-empty -F long && rm long
+try "the domain early in a long message fails" fail "message names"
+{ echo "url = https://git.private.example" && yes "a long file" | head -n 20000; } >f || true
+git add f && commit -m one
+try "the domain early in a long file fails" fail "changes name"
 echo "url = https://git.private.example" >f && git add f && commit -m one
 try "the domain in a file fails" fail "changes name"
 echo "url = https://git.private.example" >f && git add f && commit -m one

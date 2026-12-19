@@ -43,7 +43,10 @@ for c in $commits; do
   while IFS= read -r address; do
     if [[ -n $address ]] && ! public "$address"; then fail "$c" "a trailer's address isn't in PUBLIC_EMAILS"; fi
   done < <(git log -1 --format='%(trailers:only)' "$c" | grep -oE '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+' || true)
-  if git log -1 --format=%B "$c" | grep -qiF -- "$domain"; then fail "$c" "its message names the private domain"; fi
+  # Not grep -q: it stops at the first match, and the writer it cuts off fails the pipe, which would read as no match.
+  if git log -1 --format=%B "$c" | grep -iF -- "$domain" >/dev/null; then
+    fail "$c" "its message names the private domain"
+  fi
   if git show --format= --text --unified=0 "$c" | grep '^+' | grep -iF -- "$domain" >/dev/null; then
     fail "$c" "its changes name the private domain"
   fi
