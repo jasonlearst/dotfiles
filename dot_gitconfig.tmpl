@@ -1,3 +1,7 @@
+{{- /* Without it, commits to the dotfiles would go out under the work identity, and GitHub's copy is public. */ -}}
+{{- if and .isWork (not (and (get . "personalUser") (get . "personalEmail"))) -}}
+{{-   fail "this work machine has no personal git name and email for the dotfiles: run chezmoi init, which asks for them, or fill in personalUser and personalEmail with chezmoi edit-config" -}}
+{{- end -}}
 [user]
 	name = {{ .user }}
 	email = {{ .email }}
