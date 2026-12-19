@@ -14,11 +14,21 @@ The below command installs chezmoi and initializes the dotfiles. See: [chezmoi O
 sh -c "$(curl -fsLS get.chezmoi.io/lb)" -- init --apply https://github.com/jasonlearst/dotfiles.git
 ```
 
-Uses HTTPS so it works on machines that don't yet have a GitHub SSH key (e.g. a fresh remote server). To push from this machine later, switch the remote to SSH:
+Uses HTTPS so it works on machines that don't yet have a GitHub SSH key (e.g. a fresh remote server). That's all a machine needs to install and update.
 
-```sh
-git -C ~/.local/share/chezmoi remote set-url origin git@github.com:jasonlearst/dotfiles.git
-```
+### Pushing changes
+
+I work on these in a private Gitea, and `main` here is a copy of its `main`, pushed after each merge. GitHub takes no other push to `main`, so how a change gets there depends on the machine:
+
+- **One that can reach Gitea** works with it directly. Point `origin` there and keep GitHub as a second remote:
+
+  ```sh
+  git -C ~/.local/share/chezmoi remote set-url origin <the Gitea repo's SSH address>
+  git -C ~/.local/share/chezmoi remote add github git@github.com:jasonlearst/dotfiles.git
+  ```
+
+- **One that can't**, like a work machine, pushes a branch to GitHub. From a machine that reaches both, `git fetch github && git push origin github/<branch>:refs/heads/<branch>` takes it to Gitea, to be merged there.
+- **A server** only pulls.
 
 Run `tmux` and install plugins with `prefix + I` (capital i, as in in Install)
 Run `nvim` and install plugins with `:Lazy sync`
@@ -67,7 +77,7 @@ If you have any ideas for improvement feel free to contribute!
 3. Commit your changes: `git commit -am 'Add some feature'`
 4. Run `./check`, which renders the dotfiles for each kind of machine and runs the tests. The pull request runs it again on Linux and macOS.
 5. Push to the branch: `git push origin my-new-feature`
-6. Submit a pull request :D
+6. Submit a pull request :D I merge it by way of my own Gitea, so it shows here as merged once its commits are on `main`.
 
 ## Credits
 
