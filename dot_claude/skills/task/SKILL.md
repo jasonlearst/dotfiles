@@ -29,13 +29,13 @@ Where it says stop, tell the user to make the worktree, with `worktree <issue>..
 
 Then run `worktree prepare` in the worktree, adding `--base <base>` when the Tasks section names a Base. It fetches origin, fast-forwards a branch with no commits of its own and nothing uncommitted, copies the `.worktreeinclude` files that are missing, and says what it did. Pass that on, including why it left a branch where it is. If it fails, stop and say so.
 
-When `worktree issues` found none and `prepare` reports commits of its own, a merged branch, uncommitted changes or a detached HEAD, ask the user whether this is the task's worktree before going on.
+When `worktree issues` found none, or went by the folder's name, and `prepare` reports commits of its own, a merged branch, uncommitted changes or a detached HEAD, ask the user whether this is the task's worktree before going on.
 
 Last, unless that list is already recorded or HEAD is detached, record the task's issues with `worktree issues <issue>...`, so the next session needs no number. It replaces the earlier list: tell the user about any issue it says the worktree no longer has.
 
 ## 2. Brief
 
-Read every issue with its comments, and look for a PR from this branch. If there's one, you're resuming: read it too. Any issue on its `Closes` and `Refs` lines that isn't among the task's joins them: say so, and record the longer list, since a branch made on another machine comes without one. A draft whose body has `## <tier> pending` resumes at that tier in step 4. With a local hand-off, so does a comment on any of the issues headed `## <tier> pending` that no later `## <tier>` comment answers.
+Read every issue with its comments, and look for a PR from this branch. If there's one, you're resuming: read it too. A branch made on another machine comes without its recorded list, so compare the task's issues with the PR's closing lines (step 5). When no numbers were typed, an issue that only the PR has joins the task: say so, and record the longer list. When some were typed, ask whether it's still part of the task, since the branch may hold work for it already, and take its line out of the PR if it isn't. A draft whose body has `## <tier> pending` resumes at that tier in step 4. With a local hand-off, so does a comment on any of the issues headed `## <tier> pending` that no later `## <tier>` comment answers.
 
 Restate the goal and acceptance criteria in a few lines, the criteria grouped by issue when there are several. If an issue has open questions that change what you build, ask them before writing code, then post the questions and answers as a comment on that issue so the brief stays whole. If an issue's cause is graded suspected, confirming it comes first.
 
@@ -53,7 +53,7 @@ Run the Tasks section's check tiers in order. A tier starts only when the one be
 
 Run the owner tier only when step 2 said so. If the Tasks section names a runbook, follow it. Otherwise:
 
-1. Commit, push, and open a draft PR, with the owner's review requested and assigned as `forges.md` says, whose body lists the checks under `## <tier> pending`, before asking the owner anything: an unanswered question then loses nothing. With a local hand-off, commit and post the checks as a comment headed `## <tier> pending` instead, each on the issue it's for: the issue outlives the session.
+1. Commit, push, and open a draft PR, with the owner's review requested and assigned as `forges.md` says, whose body has the closing lines (step 5) and lists the checks under `## <tier> pending`, before asking the owner anything: an unanswered question then loses nothing. With a local hand-off, commit and post the checks as a comment headed `## <tier> pending` instead, each on the issue it's for: the issue outlives the session.
 2. Send a `PushNotification` if the session has that tool, then ask one blocking `AskUserQuestion` with the whole setup: which device, what to connect or unlock, how many checks, how long, and which installed build gets replaced.
 3. Give the checks one at a time, waiting for each result.
 4. On a failure, fix it, re-run the tiers below that the fix touches, push, and repeat only the affected checks.
