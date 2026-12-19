@@ -30,8 +30,13 @@ jobs:
             brew install fish shellcheck actionlint
           fi
       - name: Install chezmoi
+        shell: bash
         run: |
-          sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin"
+          # A config, as the installer runs curl itself, which waits five minutes to connect and tries once.
+          CURL_HOME=$(mktemp -d)
+          export CURL_HOME
+          printf '%s\n' 'connect-timeout = 20' 'retry = 3' 'retry-all-errors' >"$CURL_HOME/.curlrc"
+          curl -fsLS https://get.chezmoi.io | sh -s -- -b "$HOME/.local/bin"
           echo "$HOME/.local/bin" >>"$GITHUB_PATH"
       - name: Check
         run: ./check
