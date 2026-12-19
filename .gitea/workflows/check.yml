@@ -28,10 +28,10 @@ jobs:
           # A test reads the commit that first shipped a file.
           fetch-depth: 0
           persist-credentials: false
-      - name: Install the shells and linters
+      - name: Install what the tests and linters need
         run: |
           sudo apt-get update
-          sudo apt-get install -y fish jq shellcheck zsh
+          sudo apt-get install -y direnv fish jq lsof shellcheck zsh
           curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash |
             sudo bash -s -- latest /usr/local/bin
       - name: Install chezmoi
