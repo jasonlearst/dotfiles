@@ -3,10 +3,11 @@
 Override per-project with a repo-level `CLAUDE.md`.
 
 ## Workflow
-- Ideas and bugs become issues with `/file-issue`. The `worktree <issue>`
-  command makes the issue's worktree, which Workbench lists under the repo's
-  project by its branch. A Claude tab opened there runs `/task <issue>`, which
-  works it through to the hand-off.
+- Ideas and bugs become issues with `/file-issue`. The `worktree <issue>...`
+  command makes a worktree for one issue, or for several to work together,
+  which Workbench lists under the repo's project by its branch. A Claude tab
+  opened there runs `/task`, which takes the issues from the worktree and works
+  them through to the hand-off.
 - A repo's facts for those skills (forge, checks, owner tier, hand-off) are in
   the `## Tasks` section of its `CLAUDE.md`.
 - A session stays in the folder it started in, so each Workbench tab matches its
@@ -25,8 +26,9 @@ Override per-project with a repo-level `CLAUDE.md`.
   asked.
 - The user saying "use a worktree" or "do it here" overrides either way.
 - Branch: `<type>/<issue>-<descriptive-summary>` for issue work,
-  `<type>/<descriptive-summary>` otherwise. The summary says what changes, in
-  three to six words.
+  `<type>/<descriptive-summary>` otherwise. With several issues, the first
+  gives the number and the type. The summary says what changes, in three to
+  six words.
 - `<type>` is the commit prefix (`feat`, `fix`, `ui`, `chore`, `docs`, `dist`,
   `perf`, `refactor`). An issue's label picks it: `bug` → `fix`, `enhancement`
   → `feat` (or `ui` / `perf` when more precise), `chore` → `chore`, `docs` or

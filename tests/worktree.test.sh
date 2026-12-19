@@ -221,6 +221,13 @@ expect "new from a worktree lands under the primary" "^$tmp/repo/.claude/worktre
 output="$(wt 2 chore/2-case 2>&1)"
 expect "existing issue worktree reused" "Reusing .*task-2"
 
+# Long paths, to make the list longer than the 64 KB a pipe holds.
+long="$(printf '%0200d' 0)"
+for i in $(seq 1 80); do git worktree add --quiet --no-checkout --detach "$tmp/z-long/$long/$long/$long/$long/$i" origin/main; done
+if output="$(wt 2 chore/2-case 2>&1)"; then expect "a long list of worktrees doesn't stop it" "Reusing .*task-2"; else fail "worktree stopped with $? on a long list: $output"; fi
+rm -rf "$tmp/z-long"
+git worktree prune
+
 git branch --quiet fix/12-old-name origin/main
 git push --quiet origin fix/12-old-name
 git branch --quiet -D fix/12-old-name
@@ -524,7 +531,7 @@ same "at .claude/worktrees/task-<issue>, its path all it prints" "$output" "$tmp
 same "from the base" "$(git rev-parse "$(branch_of 80)")" "$(git rev-parse origin/main)"
 if exists "$output/secrets/api.env"; then echo "ok    it copies the .worktreeinclude files"; else fail "worktree <issue> didn't copy secrets/api.env"; fi
 output="$(wt 80 2>&1)"
-expect "it says what's next" "as fix/80-foo-bar-baz, and run /task 80"
+expect "it says what's next, with no number to type" "as fix/80-foo-bar-baz, and run /task\.$"
 expect "a second run reuses it" "Reusing .*task-80"
 wt 81 >/dev/null 2>&1 || true
 same "the slug stops at six words" "$(branch_of 81)" feat/81-one-two-three-four-five-six
@@ -589,7 +596,174 @@ else
   echo "skip  Claude's summary: perl isn't installed"
 fi
 
+# worktree issues: where a worktree's issues come from. Its source goes to stderr, so stdout is only the numbers.
+issues_in() { (cd "$1" && shift && wt issues "$@" 2>/dev/null); }
+told_in() { (cd "$1" && shift && { wt issues "$@" >/dev/null; } 2>&1) || true; }
+list_of() { git config --get "branch.$1.issues" || true; }
+
+same "worktree <issue> records the issue" "$(list_of fix/80-foo-bar-baz)" 80
+same "worktree issues prints it" "$(issues_in .claude/worktrees/task-80)" 80
+output="$(told_in .claude/worktrees/task-80)"
+expect "and says it was recorded" "^Recorded for fix/80-foo-bar-baz$"
+same "it works from a folder inside the worktree" "$(issues_in .claude/worktrees/task-80/secrets)" 80
+same "so does worktree <number> <branch>" "$(list_of chore/60-case)" 60
+
+named_wt="$(outside named fix/100-by-its-name)"
+same "with nothing recorded, the branch's number is the issue" "$(issues_in "$named_wt")" 100
+output="$(told_in "$named_wt")"
+expect "and it says that's from the name" "^From the branch's name, fix/100-by-its-name$"
+git worktree add --quiet --no-track -b docs/no-number .claude/worktrees/task-101 origin/main
+same "then the folder's" "$(issues_in .claude/worktrees/task-101)" 101
+output="$(told_in .claude/worktrees/task-101)"
+expect "and it says so" "^From the folder's name, task-101$"
+git worktree add --quiet --no-track -b docs/103-in-the-branch .claude/worktrees/task-102 origin/main
+same "the branch's number comes before the folder's" "$(issues_in .claude/worktrees/task-102)" 103
+
+button_wt="$(outside button feat/made-by-a-button)"
+if output="$(cd "$button_wt" && wt issues 2>&1)"; then fail "a worktree with no issue had one: $output"; else expect "no issue anywhere is a failure that says so" "no issues recorded for feat/made-by-a-button"; fi
+same "recording prints the list, each once and without #" "$(issues_in "$button_wt" 104 '#105' 104)" "104 105"
+same "and worktree issues gives it from then on" "$(issues_in "$button_wt")" "104 105"
+output="$(told_in "$button_wt" 105 106)"
+expect "recording again says what it drops" "^Recorded for feat/made-by-a-button, which no longer has 104$"
+same "and replaces the list" "$(issues_in "$button_wt")" "105 106"
+output="$(told_in "$button_wt" 105 106 107)"
+expect "adding one drops nothing" "^Recorded for feat/made-by-a-button$"
+issues_in "$named_wt" 108 >/dev/null
+same "a recorded list comes before the branch's number" "$(issues_in "$named_wt")" 108
+if output="$(wt issues 2>&1)"; then fail "worktree issues ran in the primary checkout"; else expect "worktree issues refuses the primary checkout" "primary checkout"; fi
+if output="$(wt issues 12 2>&1)"; then fail "worktree issues recorded in the primary checkout"; else expect "to record too" "primary checkout"; fi
+if output="$(cd "$detached_wt" && wt issues 12 2>&1)"; then fail "issues were recorded for a detached HEAD"; else expect "a detached HEAD has no branch to record for" "HEAD is detached"; fi
+if (cd "$button_wt" && wt issues 12 x 2>/dev/null); then fail "worktree issues took a word"; else echo "ok    worktree issues takes only numbers"; fi
+same "and leaves the list alone" "$(issues_in "$button_wt")" "105 106 107"
+
+issue 106 OPEN bug 'Recorded by hand'
+output="$(wt 106 2>&1)"
+expect "worktree <issue> finds the worktree that has it on its list" "Reusing $button_wt$"
+same "and leaves the list as it was" "$(list_of feat/made-by-a-button)" "105 106 107"
+expect "and says what else it's for" "^It's for issues 105 106 107$"
+
+# worktree <issue> <issue>...: the first is the lead.
+issue 110 OPEN enhancement 'Lead title'
+issue 111 OPEN bug 'fix: second title here'
+issue 112 OPEN chore 'Third'
+issue 113 CLOSED bug 'Closed one'
+issue 114 OPEN bug 'Has a branch of its own'
+git branch --quiet fix/114-of-its-own origin/main
+made_nothing() {
+  if exists ".claude/worktrees/task-$2" || [[ -n $(git branch --list "*/$2-*") ]]; then fail "$1 made something"; else echo "ok    $1 makes nothing"; fi
+}
+if output="$(wt 110 199 2>&1)"; then fail "several issues with one the forge doesn't have were made"; else expect "one that can't be read stops them all" "can't read issue 199 .*nothing was made"; fi
+made_nothing "an unreadable issue" 110
+if output="$(wt 110 113 2>&1)"; then fail "several issues with a closed one were made"; else expect "so does a closed one" "issue 113 is closed, so nothing was made. Pass --yes"; fi
+made_nothing "a closed issue" 110
+if output="$(wt 110 114 2>&1)"; then fail "an issue with a branch of its own was taken"; else expect "so does one with a branch of its own" "issue 114 already has branch fix/114-of-its-own, so nothing was made"; fi
+made_nothing "another issue's branch" 110
+
+output="$(wt 110 '#111' 110 2>/dev/null)"
+same "several issues make the lead's worktree, its path all it prints" "$output" "$tmp/repo/.claude/worktrees/task-110"
+same "on a branch with the lead's type and number, named from every title" "$(branch_of 110)" feat/110-lead-title-second-title-here
+same "and record them all" "$(issues_in "$output")" "110 111"
+output="$(wt 111 2>&1 >/dev/null)"
+expect "worktree <another> reuses it" "Reusing .*/task-110$"
+expect "and ends with /task, with no number" "and run /task\.$"
+output="$(wt 110 111 2>&1 >/dev/null)"
+expect "so does the same list again" "Reusing .*/task-110$"
+output="$(wt 111 110 2>&1 >/dev/null)"
+expect "and in another order" "Reusing .*/task-110$"
+same "the list stays in its first order" "$(list_of "$(branch_of 110)")" "110 111"
+output="$(wt 110 112 2>&1 >/dev/null)"
+same "another issue joins the lead's worktree" "$(list_of "$(branch_of 110)")" "110 111 112"
+issue 115 OPEN bug 'New lead'
+if output="$(wt 115 112 2>&1)"; then fail "an issue on another worktree's list was taken"; else expect "one on another worktree's list is refused" "issue 112 already has branch feat/110-"; fi
+made_nothing "another worktree's issue" 115
+wt 115 113 --yes --branch fix/115-by-hand >/dev/null 2>&1 || true
+same "--yes and --branch work with several" "$(branch_of 115) $(list_of fix/115-by-hand)" "fix/115-by-hand 115 113"
+if command -v perl >/dev/null; then
+  issue 116 OPEN bug 'Title of 116' 'Body of 116'
+  issue 117 OPEN bug 'Title of 117' 'Body of 117'
+  echo '116-117-cover-both-issues' >"$tmp/claude-says"
+  wt 116 117 >/dev/null 2>&1 || true
+  same "Claude's summary drops every issue's number" "$(branch_of 116)" fix/116-cover-both-issues
+  same "and was written from all of them" "$(grep -cE '^(Title: Title|Body) of 11[67]$' "$tmp/claude.stdin")" 4
+  rm "$tmp/claude-says"
+fi
+wt 118 not-a-number >/dev/null 2>&1 || true
+same "a number and a branch is still worktree <name> <branch>" "$(branch_of 118) $(list_of not-a-number)" "not-a-number 118"
+wt plain docs/plain >/dev/null 2>&1 || true
+same "and a worktree without an issue records none" "$(list_of docs/plain)" ""
+
+# An issue's number in a name isn't proof the branch is its own; a recorded list is.
+issue 129 OPEN bug 'New work'
+issue 131 OPEN bug 'A number in a name'
+git branch --quiet feat/131-factor-login origin/main
+if output="$(wt 129 131 2>&1)"; then fail "a branch that may be the issue's own was passed over"; else expect "a branch that only looks like the issue's own says how to go on" "already has branch feat/131-factor-login.*pass --yes"; fi
+made_nothing "a branch that only looks like another issue's" 129
+wt 129 131 --yes >/dev/null 2>&1 || true
+same "--yes goes on past it" "$(list_of "$(branch_of 129)")" "129 131"
+output="$(wt 131 2>&1)"
+expect "and the recorded worktree is then the issue's" "Reusing .*/task-129$"
+issue 132 OPEN bug 'Another lead'
+if output="$(wt 132 131 --yes 2>&1)"; then fail "--yes took an issue off another worktree's list"; else expect "--yes doesn't get past a recorded list" "issue 131 already has branch fix/129-"; fi
+made_nothing "an issue on a recorded list" 132
+
+git branch --quiet fix/133-merged-and-deleted origin/main
+git push --quiet origin fix/133-merged-and-deleted
+git branch --quiet -D fix/133-merged-and-deleted
+git_quiet -C "$tmp/other" push origin --delete fix/133-merged-and-deleted
+issue 133 OPEN bug 'Left open by its merged PR'
+same "a deleted branch's remote ref is still here" "$(git for-each-ref --format='%(refname:lstrip=3)' 'refs/remotes/origin/*/133-*')" fix/133-merged-and-deleted
+wt 132 133 >/dev/null 2>&1 || true
+same "but doesn't count as the issue's branch" "$(list_of "$(branch_of 132)")" "132 133"
+
+issue 134 OPEN bug 'Has a worktree'
+issue 135 OPEN bug 'Has one too'
+wt 134 >/dev/null 2>&1 || true
+wt 135 >/dev/null 2>&1 || true
+if output="$(wt 134 135 --branch fix/135-has-one-too 2>&1)"; then fail "--branch put another worktree's issue on the lead's"; else expect "--branch naming the other issue's branch doesn't move it to the lead's" "issue 135 already has branch fix/135-has-one-too"; fi
+same "and neither list changes" "$(list_of fix/134-has-a-worktree) $(list_of fix/135-has-one-too)" "134 135"
+
+# Taken off a list, an issue isn't that worktree's any more, whatever the names say.
+issue 136 OPEN bug 'Taken off'
+issue 137 OPEN bug 'Stays on'
+wt 136 137 >/dev/null 2>&1 || true
+off_wt="$tmp/repo/.claude/worktrees/task-136"
+issues_in "$off_wt" 137 >/dev/null || true
+if output="$(wt 136 2>&1)"; then fail "an issue went back on a list it was taken off"; else expect "the folder's own issue, taken off, is refused" "task-136 is for issue 137 now"; fi
+same "and stays off" "$(issues_in "$off_wt")" 137
+output="$(wt 137 2>&1)"
+expect "the one that stayed still finds it" "Reusing .*/task-136$"
+issue 138 OPEN bug 'Not the number in the name'
+named_off="$(outside named-off feat/138-factor-login)"
+issues_in "$named_off" 139 >/dev/null || true
+wt 138 >/dev/null 2>&1 || true
+same "a name whose branch lists other issues isn't matched" "$(branch_of 138)" fix/138-not-the-number-in-the-name
+same "and its list is left alone" "$(issues_in "$named_off")" 139
+
+# A rebase detaches HEAD, and the list is still the branch's.
+issue 140 OPEN bug 'Being rebased'
+issue 141 OPEN bug 'Along with it'
+rebased="$(wt 140 141 2>/dev/null)"
+commit_in "$rebased" work
+git_quiet -C "$rebased" -c sequence.editor="sed -i.bak 's/^pick/edit/'" rebase -i --keep-empty HEAD~1 || true
+same "a rebase is under way, with HEAD detached" "$(git -C "$rebased" branch --show-current)" ""
+same "worktree issues still has the whole list" "$(issues_in "$rebased")" "140 141"
+same "and records to the branch" "$(issues_in "$rebased" 140 141 142) $(list_of fix/140-being-rebased-along-with-it)" "140 141 142 140 141 142"
+git_quiet -C "$rebased" rebase --abort
+same "which has it once the rebase ends" "$(issues_in "$rebased")" "140 141 142"
+
+gone_wt="$(wt 119 chore/119-case 2>/dev/null)"
+commit_in "$gone_wt" work
+printf '119\tMERGED\tchore/119-case\t%s\n' "$(pushed_head "$gone_wt")" >>"$pr_rows"
+wt clean --yes >/dev/null
+same "clean takes the record away with the branch" "$(list_of chore/119-case)" ""
+# A branch can go without its config, as when its ref is deleted directly.
+git config branch.feat/no-longer-here.issues 120
+issue 120 OPEN bug 'Recorded for a branch that is gone'
+wt 120 >/dev/null 2>&1 || true
+same "a record whose branch is gone is ignored" "$(branch_of 120)" fix/120-recorded-for-a-branch-that-is
+
 output="$(cd "$tmp" && bash "$script" --help)"
+expect "--help covers worktree issues" "^worktree issues$"
 expect "--help works outside a repo, and covers .worktreeinclude" "^\.worktreeinclude$"
 expect "and Workbench's button" "^Workbench's button$"
 
@@ -623,6 +797,14 @@ if command -v python3 >/dev/null; then
   output="$(on_terminal y bash "$script" 88)" || true
   same "answering yes makes it" "$(branch_of 88)" fix/88-closed-asked-on-a-terminal
 
+  issue 143 OPEN bug 'Asked about a branch'
+  issue 144 OPEN bug 'Its number is in a name'
+  git branch --quiet feat/144-in-a-name origin/main
+  if output="$(on_terminal n bash "$script" 143 144)"; then fail "a no about another branch went ahead"; else expect "a branch that may be another issue's asks on a terminal" "feat/144-in-a-name looks like issue 144's branch"; fi
+  made_nothing "answering no to it" 143
+  output="$(on_terminal y bash "$script" 143 144)" || true
+  same "answering yes goes on" "$(list_of "$(branch_of 143)")" "143 144"
+
   asked="$(task 20)"; commit_in "$asked" work; pr 20 MERGED "$(pushed_head "$asked")"
   output="$(on_terminal n bash "$script" clean)"
   expect "clean on a terminal shows what it would remove" "would remove .*task-20 "
@@ -639,7 +821,7 @@ else
 fi
 
 for bad in "" "clean --keep" "clean --nope" "clean --keep $tmp/nope" "new" "new 12 x" "a/b x" "probe" "12 --nope" \
-  "12 --branch" "70 not..a..branch" "list extra" "--base" "--yes 45" "-x name" "clean --keep help"; do
+  "12 --branch" "12 15 --nope" "12 15 x" "70 not..a..branch" "list extra" "--base" "--yes 45" "-x name" "clean --keep help"; do
   if wt $bad 2>/dev/null; then fail "'$bad' was accepted"; else echo "ok    '$bad' rejected"; fi
 done
 

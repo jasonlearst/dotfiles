@@ -8,8 +8,9 @@ AGENT_MIN_AGE_MINUTES=$((24 * 60))
 
 die() { echo "worktree: $*" >&2; exit 1; }
 
-usage="usage: worktree <issue> [--branch <branch>] [--yes]
+usage="usage: worktree <issue>... [--branch <branch>] [--yes]
        worktree <name> <branch>
+       worktree issues [<issue>...]
        worktree prepare | list | clean [--yes] [--keep <path>]...
 Each takes --base <branch>. worktree --help says more."
 
@@ -18,8 +19,9 @@ show_help() {
 worktree: one worktree per task under <repo>/.claude/worktrees/, made from any checkout of the repo, so the session
 that works the task can start inside it and no session has to move.
 
-  worktree <issue> [--branch <branch>] [--yes]
+  worktree <issue>... [--branch <branch>] [--yes]
   worktree <name> <branch>
+  worktree issues [<issue>...]
   worktree prepare
   worktree list
   worktree clean [--yes] [--keep <path>]...
@@ -44,12 +46,34 @@ worktree <issue>
   .worktreeinclude matches, and prints the worktree's path.
 
   Within about half a minute Workbench lists the worktree under the repo's project, labelled with its branch: open
-  a Claude tab on it there and run /task <issue>. Adding it to Workbench by hand instead makes it a top-level
-  project named after its folder, such as task-<issue>, which doesn't say which repo it belongs to.
+  a Claude tab on it there and run /task, which takes the issue from the worktree. Adding it to Workbench by hand
+  instead makes it a top-level project named after its folder, such as task-<issue>, which doesn't say which repo it
+  belongs to.
+
+worktree <issue> <issue>...
+  One worktree for several issues, to work in one branch and one PR. The first is the lead: it names the folder and
+  the branch, and its label picks the type. The summary is written from every issue's title and body, or from the
+  titles without Claude. When the lead already has a branch or worktree, the others join it.
+
+  It reads every issue before it makes anything, and makes nothing when one can't be read, when one is closed and
+  isn't let through as above, or when another than the lead already has a branch of its own. When only a branch's
+  name says so, as feat/2-factor-login does for issue 2, it asks or takes --yes, as for a closed issue. Afterwards
+  worktree <issue> with any of them finds this worktree.
 
 worktree <name> <branch>
   The same for work without an issue: the worktree goes to .claude/worktrees/<name>. A number as <name> makes that
-  issue's worktree on <branch> without reading the issue.
+  issue's worktree on <branch> without reading the issue. When <branch> is a number too, both are issues.
+
+worktree issues
+  Run inside a worktree, prints the issues it's for, and on stderr where that comes from: the list recorded for its
+  branch, else the number in a branch called <type>/<issue>-<summary>, else the one in a folder called task-<issue>.
+  A number in a name may not be an issue, as in feat/2-factor-login. It fails when there's none of these, and in the
+  primary checkout. /task runs it when it's given no number.
+
+  worktree issues <issue>... records the list, in place of any earlier one, and says which issues that drops. From
+  then on the list decides which issues the branch is for, whatever its name and folder say.
+  worktree <issue> records it too. It's kept in git config as branch.<branch>.issues, so it goes when the branch does,
+  and stays on this machine.
 
 worktree prepare
   Run inside a worktree, as /task does. It fetches origin, fast-forwards the branch to the base when the branch has
@@ -90,7 +114,8 @@ worktree clean
 
 Workbench's button
   Workbench can make a task's branch and worktree itself and open a Claude tab in it, followed by /task <issue> in
-  that tab. Workbench neither fetches nor reads .worktreeinclude, so /task makes up for both by running prepare.
+  that tab. Workbench neither fetches nor reads .worktreeinclude, so /task makes up for both by running prepare. It
+  records the issue as well, so a later session there needs only /task.
   What the button doesn't do:
   - Name the branch for the issue. It suggests feat/ plus the first four words of the description, whatever the
     issue's label, and /task doesn't rename it, since Workbench knows the worktree by its branch.
@@ -253,6 +278,40 @@ copy_included() {
   done
 }
 
+numbers() {
+  local arg
+  for arg in "$@"; do [[ ${arg#\#} =~ ^[0-9]+$ ]] || return 1; done
+}
+
+# Issue numbers on one line, each once, in the order given and without a #.
+issue_list() { tr -s ' ' '\n' <<<"$*" | sed 's/^#//' | awk 'NF && !seen[$0]++' | paste -sd ' ' -; }
+
+recorded_issues() { git config --get "branch.$1.issues" || true; }
+listed() { [[ " $1 " == *" $2 "* ]]; }
+
+# The branch a worktree is on, or is rebasing: a rebase detaches HEAD until it ends.
+branch_in() {
+  local branch state file
+  branch="$(git -C "$1" branch --show-current)"
+  for state in rebase-merge rebase-apply; do
+    file="$(git -C "$1" rev-parse --path-format=absolute --git-path "$state/head-name")"
+    if [[ -z $branch && -f $file ]]; then branch="$(sed -n 's#^refs/heads/##p' "$file")"; fi
+  done
+  echo "$branch"
+}
+
+# Adds to a worktree's recorded issues the ones it lacks.
+add_issues() {
+  local path="$1" branch recorded issues
+  shift
+  branch="$(branch_in "$path")"
+  if [[ -z $branch ]]; then echo "Didn't record it for issue $*: detached HEAD" >&2; return; fi
+  recorded="$(recorded_issues "$branch")"
+  issues="$(issue_list "$recorded" "$@")"
+  if [[ $issues != "$recorded" ]]; then git config "branch.$branch.issues" "$issues"; fi
+  if [[ $issues == *' '* ]]; then echo "It's for issues $issues" >&2; fi
+}
+
 # What a worktree needs beyond its checkout, however it was made. Prints its path last.
 set_up() {
   copy_included "$1"
@@ -262,7 +321,7 @@ set_up() {
 next_step() {
   local path="$1" issue="$2" branch task=""
   branch="$(git -C "$path" branch --show-current)"
-  if [[ -n $issue ]]; then task=", and run /task $issue"; fi
+  if [[ -n $issue ]]; then task=", and run /task"; fi
   if command -v bench >/dev/null; then
     echo "Next: open a Claude tab on it in Workbench, which lists it under the repo's project as ${branch:-its folder}$task." >&2
   else
@@ -270,23 +329,50 @@ next_step() {
   fi
 }
 
+# The branches whose recorded list has the issue.
+recorded_branches() {
+  local branch
+  { git config --get-regexp '^branch\..*\.issues$' || true; } | awk -v n="$1" '{
+    for (i = 2; i <= NF; i++) if ($i == n) { sub(/^branch\./, "", $1); sub(/\.issues$/, "", $1); print $1; next }
+  }' | while IFS= read -r branch; do
+    if git show-ref --quiet --verify "refs/heads/$branch"; then echo "$branch"; fi
+  done
+}
+
+# The branch an issue already has. Once a branch has a recorded list, that decides, whatever its name and folder say.
 issue_branch() {
+  local branch recorded
   # awk reads to the end. head would close the pipe on the second for-each-ref, and pipefail then ends the script
   # with SIGPIPE before it has said anything.
   {
     worktrees | awk -F'\t' -v p="$primary/.claude/worktrees/task-$1" '$1 == p && $2 != "-" { print $2 }'
+    recorded_branches "$1"
     git for-each-ref --format='%(refname:lstrip=2)' "refs/heads/*/$1-*"
-    git for-each-ref --format='%(refname:lstrip=3)' "refs/remotes/origin/*/$1-*"
-  } | awk 'NR == 1'
+    git for-each-ref --format='%(refname:lstrip=3)' "refs/remotes/origin/*/$1-*" | while IFS= read -r branch; do
+      # A fetch keeps the ref of a branch that origin has since deleted, as it may once a PR merges.
+      if ! git show-ref --quiet --verify "refs/heads/$branch" \
+        && [[ -n $(git ls-remote --heads origin "refs/heads/$branch" </dev/null) ]]; then echo "$branch"; fi
+    done
+  } | while IFS= read -r branch; do
+    recorded="$(recorded_issues "$branch")"
+    if [[ -z $recorded ]] || listed "$recorded" "$1"; then echo "$branch"; fi
+  done | awk 'NR == 1'
 }
 
 cmd_new() {
   [[ $# -eq 2 ]] || die "$usage"
-  local name="${1#\#}" branch="$2" issue="" path existing other
+  local name="${1#\#}"
   [[ $name =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die "not an issue number or name: $1"
+  if numbers "$name"; then make_worktree "task-$name" "$2" "$name"
+  else make_worktree "$name" "$2"
+  fi
+}
+
+# make_worktree <folder> <branch> [<issue>...], the lead issue first.
+make_worktree() {
+  local path="$primary/.claude/worktrees/$1" branch="$2" issue="${3:-}" existing other recorded
+  shift 2
   git check-ref-format --branch "$branch" >/dev/null 2>&1 || die "not a branch name: $branch"
-  if [[ $name =~ ^[0-9]+$ ]]; then issue="$name" name="task-$name"; fi
-  path="$primary/.claude/worktrees/$name"
 
   fetch_origin
   ensure_ignored
@@ -300,10 +386,16 @@ cmd_new() {
     fi
   fi
 
-  existing="$(worktrees | awk -F'\t' -v p="$path" -v b="$branch" '$1 == p || $2 == b { print $1; exit }')"
+  # Reads to the end, as issue_branch does: leaving early ends the script once the list outgrows a write.
+  existing="$(worktrees | awk -F'\t' -v p="$path" -v b="$branch" '($1 == p || $2 == b) && !n++ { print $1 }')"
   if [[ -n $existing && ! -d $existing ]]; then
     die "$existing is registered for $branch but its directory is missing. If it's gone for good, run git worktree prune (unlock it first if it's locked), then retry."
   elif [[ -n $existing ]]; then
+    other="$(branch_in "$existing")"
+    recorded="$(recorded_issues "$other")"
+    if [[ -n $issue && -n $recorded && $other != "$branch" ]] && ! listed "$recorded" "$issue"; then
+      die "$existing is for issue $recorded now, so $issue can't have that folder. To put it back, run worktree issues $recorded $issue there. For a worktree of its own, run worktree <name> <branch>, then /task $issue in it."
+    fi
     echo "Reusing $existing" >&2
     path="$existing"
   elif git show-ref --quiet --verify "refs/heads/$branch"; then
@@ -315,6 +407,7 @@ cmd_new() {
     echo "Made $branch from $base" >&2
   fi
 
+  if [[ -n $issue ]]; then add_issues "$path" "$@"; fi
   set_up "$path"
   next_step "$path" "$issue"
 }
@@ -338,18 +431,21 @@ slug_of() {
     | LC_ALL=C sed -E "${2:+s/^(($2)-)+//}" | cut -d- -f1-6
 }
 
-SUMMARY_PROMPT='Name a git branch for the issue on stdin. Reply with only three to six lowercase words joined by
-hyphens that say what the change does, such as keep-fresh-worktrees-on-clean. Leave out the type (fix, feat, chore)
-and the issue number: they are added separately. No quotes, no other text.'
+SUMMARY_PROMPT='Name a git branch for the issue on stdin, or one branch for all of them when there are several. Reply
+with only three to six lowercase words joined by hyphens that say what the change does, such as
+keep-fresh-worktrees-on-clean. Leave out the type (fix, feat, chore) and the issue number: they are added separately.
+No quotes, no other text.'
 
 # The branch summary from Claude's smallest model, by its alias so a newer Haiku needs no change here. Prints nothing
 # when claude isn't installed, fails, or takes over 30 seconds. It runs in an empty folder with only the project's
 # settings, of which there are none, so no CLAUDE.md, hook, plugin or MCP server comes along.
+# claude_summary <titles and bodies> <issue>...
 claude_summary() {
-  local issue="$1" title="$2" body="$3" dir answer
+  local text="$1" dir answer
+  shift
   command -v claude >/dev/null && command -v perl >/dev/null || return 0
   dir="$(mktemp -d)"
-  printf 'Title: %s\n\n%s\n' "$title" "${body:0:4000}" >"$dir/issue"
+  printf '%s' "$text" >"$dir/issue"
   (cd "$dir" && perl -e 'alarm shift; exec @ARGV' 30 claude -p --model haiku --tools "" --no-session-persistence \
     --strict-mcp-config --disable-slash-commands --setting-sources project --system-prompt "$SUMMARY_PROMPT" \
     <"$dir/issue" >"$dir/answer" 2>/dev/null) || : >"$dir/answer"
@@ -357,7 +453,8 @@ claude_summary() {
   rm -rf "$dir"
   # A preamble, a refusal or words planted in the issue's body aren't a bare slug, and mustn't name the branch.
   [[ $answer != *$'\n'* && $answer =~ ^[[:space:]]*[A-Za-z0-9]+(-[A-Za-z0-9]+)+[[:space:]]*$ ]] || return 0
-  slug_of "$answer" "fix|feat|chore|docs|dist|ui|perf|refactor|$issue"
+  local IFS='|'
+  slug_of "$answer" "fix|feat|chore|docs|dist|ui|perf|refactor|$*"
 }
 
 # A conventional-commit prefix in the title, such as "fix(worktree): ", only repeats the type.
@@ -372,8 +469,7 @@ title_slug() {
 }
 
 cmd_issue() {
-  local issue="${1#\#}" branch="" yes="" json="" row="" state="" type="" title="" body="" slug
-  shift
+  local issues=() branch="" yes="" closed="" issue json row state type title lead_type="" text="" titles="" own other slug
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --branch)
@@ -382,43 +478,67 @@ cmd_issue() {
         shift
         ;;
       --yes) yes=1 ;;
-      *) die "$usage" ;;
+      *)
+        numbers "$1" || die "$usage"
+        issues+=("$1")
+        ;;
     esac
     shift
   done
+  read -ra issues <<<"$(issue_list "${issues[@]}")"
 
-  json="$(issue_json "$issue")" || true
-  row="$(jq -r "$ISSUE_ROW" <<<"$json" 2>/dev/null)" || true
-  IFS=$'\t' read -r state type title <<<"$row" || true
-  [[ $state == open || $state == closed ]] || die "can't read issue $issue from $FORGE ($REPO)"
-  echo "Issue $issue: $title" >&2
-  if [[ $state != open ]]; then
+  for issue in "${issues[@]}"; do
+    json="$(issue_json "$issue")" || true
+    row="$(jq -r "$ISSUE_ROW" <<<"$json" 2>/dev/null)" || true
+    IFS=$'\t' read -r state type title <<<"$row" || true
+    [[ $state == open || $state == closed ]] || die "can't read issue $issue from $FORGE ($REPO), so nothing was made"
+    echo "Issue $issue: $title" >&2
+    if [[ $state == closed ]]; then closed+=" $issue"; fi
+    lead_type="${lead_type:-$type}"
+    text+="Title: $title"$'\n\n'"$(jq -r --argjson max "$((4000 / ${#issues[@]}))" '(.body // "")[:$max]' <<<"$json")"$'\n\n'
+    titles+="$(title_slug "$title")-"
+  done
+  for issue in $closed; do
     if [[ -n $yes ]]; then
-      echo "It's $state; going on, as --yes says" >&2
+      echo "Issue $issue is closed; going on, as --yes says" >&2
     elif on_terminal; then
-      ask "Issue $issue is $state. Make a worktree anyway? [y/N] " || die "nothing made"
+      ask "Issue $issue is closed. Make a worktree anyway? [y/N] " || die "nothing made"
     else
-      die "issue $issue is $state, so nothing was made. Pass --yes to make its worktree anyway."
+      die "issue $issue is closed, so nothing was made. Pass --yes to make its worktree anyway."
     fi
-  fi
+  done
+
   fetch_origin
-  if [[ -z $branch ]]; then
-    branch="$(issue_branch "$issue")"
-    if [[ -n $branch ]]; then echo "Issue $issue already has branch $branch; using it" >&2; fi
+  own="$(issue_branch "${issues[0]}")"
+  for issue in "${issues[@]}"; do
+    other="$(issue_branch "$issue")"
+    if [[ -z $other || $other == "${own:-$branch}" ]]; then continue; fi
+    if [[ -n $(recorded_issues "$other") ]]; then
+      die "issue $issue already has branch $other, so nothing was made. Work it there, or leave it out."
+    elif [[ -n $yes ]]; then
+      echo "$other looks like issue $issue's branch; going on, as --yes says" >&2
+    elif on_terminal; then
+      ask "$other looks like issue $issue's branch. Go on without it? [y/N] " || die "nothing made"
+    else
+      die "issue $issue already has branch $other, so nothing was made. Work it there or leave it out, or pass --yes if that branch is for something else."
+    fi
+  done
+  if [[ -z $branch && -n $own ]]; then
+    echo "Issue ${issues[0]} already has branch $own; using it" >&2
+    branch="$own"
   fi
   if [[ -z $branch ]]; then
-    body="$(jq -r '.body // ""' <<<"$json")"
-    slug="$(claude_summary "$issue" "$title" "$body")"
+    slug="$(claude_summary "$text" "${issues[@]}")"
     if [[ -n $slug ]]; then
       echo "Summary by Claude Haiku: $slug" >&2
     else
-      slug="$(title_slug "$title")"
-      [[ -n $slug ]] || die "issue $issue's title has nothing to name a branch by; pass --branch <branch>"
+      slug="$(slug_of "$titles")"
+      [[ -n $slug ]] || die "the title of issue ${issues[*]} has nothing to name a branch by; pass --branch <branch>"
       echo "Summary from the title, as Claude Haiku gave none: $slug" >&2
     fi
-    branch="$type/$issue-$slug"
+    branch="$lead_type/${issues[0]}-$slug"
   fi
-  cmd_new "$issue" "$branch"
+  make_worktree "task-${issues[0]}" "$branch" "${issues[@]}"
 }
 
 # Moves a fresh branch to the base. A branch with commits of its own, merged or not, stays where it is: clean matches a
@@ -451,12 +571,47 @@ fast_forward() {
   fi
 }
 
+refuse_primary() {
+  if [[ $(git rev-parse --path-format=absolute --git-dir) == "$(git rev-parse --path-format=absolute --git-common-dir)" ]]; then
+    die "$1 runs in a task's worktree, and this is the primary checkout"
+  fi
+}
+
+cmd_issues() {
+  local path branch recorded issues issue dropped=""
+  refuse_primary issues
+  path="$(git rev-parse --show-toplevel)"
+  branch="$(branch_in "$path")"
+  recorded="$(recorded_issues "$branch")"
+
+  if [[ $# -gt 0 ]]; then
+    numbers "$@" || die "usage: worktree issues [<issue>...]"
+    [[ -n $branch ]] || die "HEAD is detached, so there's no branch to record issues for"
+    issues="$(issue_list "$@")"
+    git config "branch.$branch.issues" "$issues"
+    for issue in $recorded; do
+      if ! listed "$issues" "$issue"; then dropped+=" $issue"; fi
+    done
+    echo "Recorded for $branch${dropped:+, which no longer has$dropped}" >&2
+    echo "$issues"
+  elif [[ -n $recorded ]]; then
+    echo "Recorded for $branch" >&2
+    echo "$recorded"
+  elif [[ $branch =~ ^[^/]+/([0-9]+)- ]]; then
+    echo "From the branch's name, $branch" >&2
+    echo "${BASH_REMATCH[1]}"
+  elif [[ ${path##*/} =~ ^task-([0-9]+)$ ]]; then
+    echo "From the folder's name, ${path##*/}" >&2
+    echo "${BASH_REMATCH[1]}"
+  else
+    die "no issues recorded for ${branch:-a detached HEAD}, and no number in its name or the folder's. Record them with worktree issues <issue>..."
+  fi
+}
+
 cmd_prepare() {
   [[ $# -eq 0 ]] || die "usage: worktree prepare [--base <branch>]"
   local path
-  if [[ $(git rev-parse --path-format=absolute --git-dir) == "$(git rev-parse --path-format=absolute --git-common-dir)" ]]; then
-    die "prepare runs in a task's worktree, and this is the primary checkout"
-  fi
+  refuse_primary prepare
   path="$(git rev-parse --show-toplevel)"
 
   fetch_origin
@@ -731,6 +886,7 @@ clean_pass() {
 
 case "$1" in
   -*) die "$usage" ;;
+  issues) shift; cmd_issues "$@" ;;
   prepare) shift; cmd_prepare "$@" ;;
   list)
     [[ $# -eq 1 ]] || die "usage: worktree list [--base <branch>]"
@@ -739,8 +895,8 @@ case "$1" in
   clean) shift; cmd_clean "$@" ;;
   new) die "$usage" ;;
   *)
-    if [[ $# -eq 2 && $2 != -* ]]; then cmd_new "$@"
-    elif [[ ${1#\#} =~ ^[0-9]+$ ]]; then cmd_issue "$@"
+    if [[ $# -eq 2 && $2 != -* ]] && ! numbers "$@"; then cmd_new "$@"
+    elif numbers "$1"; then cmd_issue "$@"
     else die "$usage"
     fi
     ;;
