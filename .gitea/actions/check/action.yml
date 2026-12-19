@@ -1,5 +1,5 @@
 name: check
-description: Installs what ./check needs on Gitea's Linux runner, and runs it. Check the repo out first, with its whole history.
+description: Gets what ./check needs on Gitea's runners, and runs it. Check the repo out first, with its whole history.
 
 inputs:
   github-token:
@@ -11,6 +11,18 @@ runs:
     - name: Install what the tests and linters need
       shell: bash
       run: |
+        # The Mac runs jobs directly, as a user who can't install with Homebrew, so its owner keeps these there.
+        if [[ $(uname) == Darwin ]]; then
+          missing=()
+          for tool in actionlint direnv fish jq shellcheck; do
+            if ! command -v "$tool" >/dev/null; then missing+=("$tool"); fi
+          done
+          if [[ ${#missing[@]} != 0 ]]; then
+            echo "The Mac runner is missing tools. On that Mac, run: brew install ${missing[*]}" >&2
+            exit 1
+          fi
+          exit
+        fi
         sudo apt-get update
         sudo apt-get install -y direnv fish jq lsof shellcheck zsh
         curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash |
