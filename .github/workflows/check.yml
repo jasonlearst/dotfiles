@@ -1,9 +1,10 @@
 name: check
 
+# For branches from machines that can't reach Gitea. Gitea has already checked main by the time it's pushed here.
 on:
   pull_request:
   push:
-    branches: [main]
+    branches-ignore: [main]
 
 permissions:
   contents: read
