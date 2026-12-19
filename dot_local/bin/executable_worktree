@@ -386,7 +386,8 @@ make_worktree() {
     fi
   fi
 
-  existing="$(worktrees | awk -F'\t' -v p="$path" -v b="$branch" '$1 == p || $2 == b { print $1; exit }')"
+  # Reads to the end, as issue_branch does: leaving early ends the script once the list outgrows a write.
+  existing="$(worktrees | awk -F'\t' -v p="$path" -v b="$branch" '($1 == p || $2 == b) && !n++ { print $1 }')"
   if [[ -n $existing && ! -d $existing ]]; then
     die "$existing is registered for $branch but its directory is missing. If it's gone for good, run git worktree prune (unlock it first if it's locked), then retry."
   elif [[ -n $existing ]]; then

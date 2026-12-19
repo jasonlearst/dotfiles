@@ -221,6 +221,13 @@ expect "new from a worktree lands under the primary" "^$tmp/repo/.claude/worktre
 output="$(wt 2 chore/2-case 2>&1)"
 expect "existing issue worktree reused" "Reusing .*task-2"
 
+# Long paths, to make the list longer than the 64 KB a pipe holds.
+long="$(printf '%0200d' 0)"
+for i in $(seq 1 80); do git worktree add --quiet --no-checkout --detach "$tmp/z-long/$long/$long/$long/$long/$i" origin/main; done
+if output="$(wt 2 chore/2-case 2>&1)"; then expect "a long list of worktrees doesn't stop it" "Reusing .*task-2"; else fail "worktree stopped with $? on a long list: $output"; fi
+rm -rf "$tmp/z-long"
+git worktree prune
+
 git branch --quiet fix/12-old-name origin/main
 git push --quiet origin fix/12-old-name
 git branch --quiet -D fix/12-old-name
