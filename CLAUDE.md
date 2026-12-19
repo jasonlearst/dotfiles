@@ -25,7 +25,8 @@ The facts `/file-issue` and `/task` need about this repo. The process lives in t
 
 - `origin` is Gitea and `github` is GitHub. `main` changes only through a PR on Gitea. GitHub refuses any push to its `main` but the publish job's, which never forces: if it fails because GitHub's `main` has commits Gitea's doesn't, find out where they came from before anything else.
 - A change made on a machine that can't reach Gitea arrives as a branch on GitHub. Bring it over with `git fetch github && git push origin github/<branch>:refs/heads/<branch>`, open its PR on Gitea, and delete GitHub's branch once it's merged.
-- Gitea's merge button takes its message from `.gitea/default_merge_message/`, because its own default links to Gitea.
+- Gitea's merge button takes its message from `.gitea/default_merge_message/`, because its own default links to Gitea. Each style that writes a commit has its own template. Don't add a `DEFAULT_TEMPLATE.md` or a `REBASE_TEMPLATE.md`: with either, a plain rebase rewrites the last commit's message.
+- Don't squash a PR with Gitea's button. It puts the PR's description, which is private, in the commit message, whatever the template says. Squash the branch before the merge instead.
 
 ### Working in a chezmoi source
 
